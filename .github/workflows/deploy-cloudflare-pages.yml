@@ -41,7 +41,18 @@ jobs:
         run: cp cloudflare/_worker.js dist/_worker.js
 
       - name: Deploy to Cloudflare Pages
-        run: npx wrangler pages deploy dist --project-name atlas-histolab --branch main --commit-dirty=true
+        run: |
+          for attempt in 1 2 3; do
+            echo "Intento $attempt de 3: desplegando en Cloudflare Pages..."
+            if npx --yes wrangler pages deploy dist --project-name atlas-histolab --branch main --commit-dirty=true; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Fallo en el despliegue; reintentando en 15s..."
+              sleep 15
+            fi
+          done
+          exit 1
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
