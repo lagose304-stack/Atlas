@@ -67,6 +67,16 @@ describe('adaptador Puck', () => {
     expect(fromPuckData(data)).toEqual(doc);
   });
 
+  it('conserva nombres, candados y grupos de capas al guardar el lienzo', () => {
+    const first = createPlacedBlock(createTextBlock({ id: TEXT_ID, text: 'Título' }));
+    first.layout = { ...first.layout, layerName: 'Título principal', layerGroup: CANVAS_ID, layerLocked: true };
+    const second = createPlacedBlock(createTextBlock({ id: NESTED_TEXT_ID, text: 'Contenido' }));
+    second.layout.layerGroup = CANVAS_ID;
+    const doc = createEmptyCanvasDoc('home', { children: [first, second] });
+
+    expect(fromPuckData(toPuckData(doc))).toEqual(doc);
+  });
+
   it('conserva la miniatura y el destino del botón de ficha semanal', () => {
     const button = createButtonBlock({ variant: 'weekly', href: '/subtemas/1', newTab: true, label: 'Epitelio' });
     button.props.thumbnailSrc = 'https://r2.atlas-tests.invalid/placa.webp';

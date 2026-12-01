@@ -43,6 +43,7 @@ const SaveBar: React.FC<SaveBarProps> = ({
   const [confirmUnpublish, setConfirmUnpublish] = useState(false);
   const dirty = useEditor2Store((state) => state.dirty);
   const saveState = useEditor2Store((state) => state.saveState);
+  const draftConnection = useEditor2Store((state) => state.draftConnection);
   const publishing = useEditor2Store((state) => state.publishing);
   const publication = useEditor2Store((state) => state.publication);
   const lastError = useEditor2Store((state) => state.lastError);
@@ -50,17 +51,15 @@ const SaveBar: React.FC<SaveBarProps> = ({
   const canRedo = useEditor2Store((state) => state.future.length > 0);
   const undo = useEditor2Store((state) => state.undo);
   const redo = useEditor2Store((state) => state.redo);
+  const saveBlocked = publishing || saveState === 'saving' || draftConnection !== 'ready';
 
-  const statusText =
-    saveState === 'saving'
-      ? 'Guardando borrador…'
-      : saveState === 'error'
-        ? 'Error al guardar'
-        : dirty
-          ? 'Cambios sin guardar'
-          : saveState === 'saved'
-            ? 'Borrador guardado'
-            : 'Borrador al día';
+  let statusText = 'Borrador al día';
+  if (draftConnection === 'conflict') statusText = 'Conflicto de borrador';
+  else if (draftConnection === 'offline') statusText = 'Conexión pendiente';
+  else if (saveState === 'saving') statusText = 'Guardando borrador…';
+  else if (saveState === 'error') statusText = 'Error al guardar';
+  else if (dirty) statusText = 'Cambios sin guardar';
+  else if (saveState === 'saved') statusText = 'Borrador guardado';
 
   return (
     <div className="e2-save-bar">
@@ -199,7 +198,7 @@ const SaveBar: React.FC<SaveBarProps> = ({
               type="button"
               className="e2-button e2-button--quiet"
               onClick={onSave}
-              disabled={saveState === 'saving'}
+              disabled={saveBlocked}
             >
               <Save size={14} aria-hidden="true" />
               <span>{saveState === 'saving' ? 'Guardando…' : 'Guardar'}</span>
@@ -211,7 +210,7 @@ const SaveBar: React.FC<SaveBarProps> = ({
               type="button"
               className="e2-button"
               onClick={onPublish}
-              disabled={publishing || saveState === 'saving'}
+              disabled={saveBlocked}
             >
               <Rocket size={14} aria-hidden="true" />
               <span>{publishing ? 'Publicando…' : 'Publicar'}</span>

@@ -1,4 +1,4 @@
-import { useContext, useEffect } from 'react';
+import { useEffect } from 'react';
 import { usePuck } from '@puckeditor/core';
 import {
   AlignVerticalJustifyCenter,
@@ -20,11 +20,8 @@ import {
   type PaddingStyle,
   type RadiusStyle,
   type ShadowPreset,
-  type ResponsiveOverrides,
 } from '../domain/styleSchema';
-import { patchResponsiveOverride, responsiveValues, SCREEN_LABELS, type ScreenSize } from '../domain/responsive';
-import { CanvasScreen } from './ResponsiveCanvas';
-import { ResponsiveField } from './ResponsiveField';
+import { responsiveValues, wideIntent, withWideIntent } from '../domain/responsive';
 import { hasVisualStyle } from '../domain/styleToCss';
 import { useEditor2Store } from '../store/editor2Store';
 import FlexSizeControls from './FlexSizeControls';
@@ -88,15 +85,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 }
 
-export default function DesignInspector({
-  editScreen,
-  onEditScreenChange,
-}: {
-  editScreen?: ScreenSize;
-  onEditScreenChange?: (screen?: ScreenSize) => void;
-}) {
-  const canvasScreen = useContext(CanvasScreen);
-  const screen = editScreen ?? canvasScreen;
+export default function DesignInspector() {
   const { selectedItem, dispatch, getSelectorForId, getParentById } = usePuck();
   const copiedStyle = useEditor2Store((state) => state.copiedStyle);
   const copyBlockStyle = useEditor2Store((state) => state.copyBlockStyle);
@@ -256,10 +245,9 @@ export default function DesignInspector({
   }
 
   const parent = getParentById(item.props.id);
-  const parentDirection = responsiveValues(parent?.props.style as BlockStyle | undefined, canvasScreen).direction;
+  const parentDirection = responsiveValues(parent?.props.style as BlockStyle | undefined, 'desktop').direction;
   const flow = style.flow;
-  const responsive = responsiveValues(style, screen, item.props.gap as Gap | undefined);
-  const overrides = screen === 'desktop' ? undefined : style.responsive?.[screen];
+  const responsive = responsiveValues(style, 'desktop', item.props.gap as Gap | undefined);
   const isHeading = item.type === 'heading';
   const isTextBlock = isHeading || item.type === 'text';
   const badgeAppearance: BadgeAppearance | undefined = item.type === 'badge' ? item.props : undefined;
@@ -272,11 +260,6 @@ export default function DesignInspector({
   const hasDefaultSurface = contentType === 'callout' || contentType === 'examCarousel';
   const showBorderFirst = isTextBlock || hasDefaultSurface;
 
-  function editOverride<K extends keyof ResponsiveOverrides>(key: K, value: ResponsiveOverrides[K]) {
-    if (screen !== 'desktop') {
-      patchStyle({ responsive: patchResponsiveOverride(style.responsive, screen, key, value) });
-    }
-  }
   const currentBg: BackgroundStyle = style.background ?? { type: 'none' };
   const currentBorder: BorderStyle = style.border ?? {
     width: 1,
@@ -292,18 +275,13 @@ export default function DesignInspector({
   const currentOpacity = style.opacity ?? 1;
   const currentBlur = style.backdropBlur ?? 0;
   const currentVerticalAlign: NonNullable<SpanIntent['verticalAlign']> =
-    (layout?.lg ?? layout?.md ?? layout?.base)?.verticalAlign ?? 'start';
+    (layout && wideIntent(layout).verticalAlign) ?? 'start';
 
   const changeVerticalAlign = (verticalAlign: NonNullable<SpanIntent['verticalAlign']>) => {
     if (!layout) return;
     const position = getSelectorForId(item.props.id);
     if (!position) return;
-    const nextLayout: LayoutIntent = {
-      ...layout,
-      base: { ...layout.base, verticalAlign },
-      ...(layout.md ? { md: { ...layout.md, verticalAlign } } : {}),
-      ...(layout.lg ? { lg: { ...layout.lg, verticalAlign } } : {}),
-    };
+    const nextLayout = withWideIntent(layout, { ...wideIntent(layout), verticalAlign });
     dispatch({
       type: 'replace',
       destinationIndex: position.index,
@@ -363,67 +341,43 @@ export default function DesignInspector({
           onApply={(nextStyle, appearance) => commitStyle(nextStyle, { appearance })} />
       )}
       {showMaxWidth && (
-        <div className="e2-responsive-fields" role="group" aria-label={`Ajustes por pantalla · ${SCREEN_LABELS[screen]}`}>
-          <div className="e2-responsive-fields__scope">
-            <span>{screen === 'desktop' ? 'Escritorio · valores base' : SCREEN_LABELS[screen]}</span>
-            {onEditScreenChange && (
-              <label>
-                Editar ajustes de
-                <select value={editScreen ?? ''} onChange={({ target }) =>
-                  onEditScreenChange((target.value || undefined) as ScreenSize | undefined)
-                }>
-                  <option value="">Pantalla actual</option>
-                  <option value="mobile">Móvil</option>
-                  <option value="tablet">Tableta</option>
-                  <option value="desktop">Escritorio</option>
-                </select>
-              </label>
-            )}
-          </div>
-          <ResponsiveField label="Distribución" screen={screen} customized={overrides?.direction !== undefined}
-            onReset={() => editOverride('direction', undefined)}>
+        <div className="e2-responsive-fields" role="group" aria-label="Distribución del diseño base">
+          <label className="e2-responsive-field">
+            Distribución
             <select value={responsive.direction} onChange={({ target }) => {
               const direction = target.value as typeof responsive.direction;
-              if (screen === 'desktop') {
-                patchStyle({ flow: direction === 'grid' ? undefined : { ...style.flow, direction } });
-              } else editOverride('direction', direction);
+              patchStyle({ flow: direction === 'grid' ? undefined : { ...style.flow, direction } });
             }}>
               <option value="grid">Cuadrícula</option>
               <option value="row">Fila</option>
               <option value="column">Columna</option>
               <option value="overlay">Superposición</option>
             </select>
-          </ResponsiveField>
-          <ResponsiveField label="Separación interna" screen={screen} customized={overrides?.gap !== undefined}
-            onReset={() => editOverride('gap', undefined)}>
-            <select value={responsive.gap} onChange={({ target }) => {
-              const gap = target.value as Gap;
-              if (screen === 'desktop') commitStyle(style, { gap });
-              else editOverride('gap', gap);
-            }}>
+          </label>
+          <label className="e2-responsive-field">
+            Separación interna
+            <select value={responsive.gap} onChange={({ target }) => commitStyle(style, { gap: target.value as Gap })}>
               <option value="sm">Compacta</option>
               <option value="md">Normal</option>
               <option value="lg">Amplia</option>
             </select>
-          </ResponsiveField>
+          </label>
           {(responsive.direction === 'row' || responsive.direction === 'column') && (
-            <ResponsiveField label="Alineación del contenido" screen={screen} customized={overrides?.align !== undefined}
-              onReset={() => editOverride('align', undefined)}>
+            <label className="e2-responsive-field">
+              Alineación del contenido
               <select value={responsive.align} onChange={({ target }) => {
-                const align = target.value as typeof responsive.align;
-                if (screen === 'desktop' && style.flow) patchStyle({ flow: { ...style.flow, align } });
-                else editOverride('align', align);
+                if (style.flow) patchStyle({ flow: { ...style.flow, align: target.value as typeof responsive.align } });
               }}>
                 <option value="stretch">Estirar</option>
                 <option value="start">Inicio</option>
                 <option value="center">Centro</option>
                 <option value="end">Final</option>
               </select>
-            </ResponsiveField>
+            </label>
           )}
         </div>
       )}
-      {screen === 'desktop' && showMaxWidth && flow && flow.direction !== 'overlay' && (
+      {showMaxWidth && flow && flow.direction !== 'overlay' && (
         <label>Reparto del espacio
           <select value={flow.justify ?? 'start'} onChange={({ target }) =>
             patchStyle({ flow: { ...flow, justify: target.value as typeof flow.justify } })}>
@@ -435,7 +389,7 @@ export default function DesignInspector({
           </select>
         </label>
       )}
-      {screen === 'desktop' && showMaxWidth && flow?.direction === 'row' && (
+      {showMaxWidth && flow?.direction === 'row' && (
         <label><input type="checkbox" checked={flow.wrap !== false} onChange={({ target }) =>
           patchStyle({ flow: { ...flow, wrap: target.checked } })} />Pasar a otra línea</label>
       )}

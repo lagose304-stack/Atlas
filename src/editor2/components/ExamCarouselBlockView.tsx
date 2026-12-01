@@ -3,6 +3,7 @@ import { ArrowRight, BookOpenCheck, ChevronLeft, ChevronRight, ClipboardList } f
 import type { BlockStyle, ExamParcial, LayoutIntent, TextSizePreset } from '../domain/schema';
 import { layoutClasses, layoutHasRows } from '../domain/layout';
 import { blockMotionClasses, mergeBlockStyle } from '../domain/styleToCss';
+import type { PortraitLayout } from '../adapters/portraitLayout';
 import {
   EXAM_PARCIAL_LABELS,
   loadPublishedExamTests,
@@ -92,6 +93,7 @@ const ExamCarouselBlockView: React.FC<ExamCarouselBlockViewProps> = ({
 
   const heading = title?.trim() || `Evaluaciones · ${EXAM_PARCIAL_LABELS[parcial]}`;
   const showTopics = tests.some(test => test.temaNombre);
+  const portrait = (layout as PortraitLayout).portrait === true;
 
   return (
     <section
@@ -117,7 +119,7 @@ const ExamCarouselBlockView: React.FC<ExamCarouselBlockViewProps> = ({
             {loading ? 'Cargando...' : `${tests.length} ${tests.length === 1 ? 'prueba' : 'pruebas'}`}
           </span>
         </div>
-        {!loading && (scrollEdges.left || scrollEdges.right) && (
+        {!portrait && !loading && (scrollEdges.left || scrollEdges.right) && (
           <div className="e2-exam-head__nav" role="group" aria-label="Navegación de pruebas" data-puck-overlay-portal="true">
             <button
               type="button"

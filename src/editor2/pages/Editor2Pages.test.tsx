@@ -1,10 +1,10 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadCatalog } from '../services/catalogIndex';
 import { EDITOR2_RECENTS_KEY, readRecentPageKeys, rememberPage } from '../services/pageIndex';
-import { createPlacedBlock, createNestedCanvasNode, createLeafPlacedBlock, createTextBlock } from '../domain/defaults';
-import { clearEditor2Drafts } from '../store/draftCache';
+import { createEmptyCanvasDoc, createPlacedBlock, createNestedCanvasNode, createLeafPlacedBlock, createTextBlock } from '../domain/defaults';
+import { editor2Api, type Editor2DraftRecord } from '../services/editor2Api';
 import { useEditor2Store } from '../store/editor2Store';
 import Editor2Home from './Editor2Home';
 import Editor2Workspace from './Editor2Workspace';
@@ -47,6 +47,7 @@ vi.mock('../components/Editor2Canvas', () => ({
 vi.mock('../../components/Header', () => ({ default: () => null }));
 vi.mock('../../components/Footer', () => ({ default: () => null }));
 vi.mock('../../components/BackButton', () => ({ default: () => null }));
+vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 1 } }) }));
 vi.mock('../../hooks/useSmartBackNavigation', () => ({ useSmartBackNavigation: () => vi.fn() }));
 
 function installMemoryStorage(): void {
@@ -62,18 +63,24 @@ function installMemoryStorage(): void {
   Object.defineProperty(window, 'localStorage', { configurable: true, value: storage });
 }
 
-const LocationProbe = () => {
+const LocationProbe = ({ showNavigation }: { showNavigation: boolean }) => {
   const location = useLocation();
-  return <div data-testid="location">{location.pathname}{location.search}</div>;
+  const navigate = useNavigate();
+  return (
+    <>
+      <div data-testid="location">{location.pathname}{location.search}</div>
+      {showNavigation && <button onClick={() => navigate('/editor-paginas-v2/p/temario')}>Ir a Temario</button>}
+    </>
+  );
 };
 
-const renderEditor2 = (entry: string) => render(
+const renderEditor2 = (entry: string, showNavigation = false) => render(
   <MemoryRouter initialEntries={[entry]}>
     <Routes>
       <Route path="/editor-paginas-v2" element={<Editor2Home />} />
       <Route path="/editor-paginas-v2/p/:pageKey" element={<Editor2Workspace />} />
     </Routes>
-    <LocationProbe />
+    <LocationProbe showNavigation={showNavigation} />
   </MemoryRouter>,
 );
 
@@ -146,7 +153,8 @@ describe('Editor2Workspace', () => {
   beforeEach(() => {
     installMemoryStorage();
     useEditor2Store.getState().reset();
-    clearEditor2Drafts();
+    sessionStorage.clear();
+    vi.mocked(editor2Api.saveDraft).mockReset();
     catalogState.temas = [];
     catalogState.subtemas = [];
   });
@@ -172,11 +180,11 @@ describe('Editor2Workspace', () => {
     renderEditor2('/editor-paginas-v2/p/home');
 
     expect(screen.queryByRole('button', { name: 'Volver a editar' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Vista previa/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Vista previa/ }));
     const exit = screen.getByRole('button', { name: 'Volver a editar' });
     expect(exit).toHaveFocus();
     expect(screen.getAllByRole('button')).toEqual([exit]);
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Ver en' })).toHaveValue('');
     expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
     expect(screen.queryByRole('slider')).not.toBeInTheDocument();
 
@@ -200,7 +208,7 @@ describe('Editor2Workspace', () => {
     expect(exit).not.toBeInTheDocument();
   });
 
-  it('conserva el borrador en memoria al volver a la misma página', async () => {
+  it('recupera el borrador de la pestaña al volver a abrir la página', async () => {
     const first = renderEditor2('/editor-paginas-v2/p/home');
     await screen.findByTestId('canvas');
 
@@ -233,6 +241,59 @@ describe('Editor2Workspace', () => {
     expect(await screen.findByTestId('canvas')).toHaveTextContent('Lienzo de home');
     expect(useEditor2Store.getState().doc?.pageKey).toBe('home');
     expect(useEditor2Store.getState().doc?.root.slots.children).toHaveLength(1);
+    expect(screen.getByText('Se recuperaron los cambios pendientes de esta pestaña.')).toBeInTheDocument();
+  });
+
+  it('ignora la respuesta de Inicio si el guardado termina en Temario', async () => {
+    let finishSave!: (record: Editor2DraftRecord) => void;
+    vi.mocked(editor2Api.saveDraft).mockReturnValueOnce(new Promise((resolve) => { finishSave = resolve; }));
+    renderEditor2('/editor-paginas-v2/p/home', true);
+    await screen.findByTestId('canvas');
+    const doc = useEditor2Store.getState().doc!;
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(editor2Api.saveDraft).toHaveBeenCalledWith('home', doc, null, null));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a Temario' }));
+    expect(await screen.findByTestId('canvas')).toHaveTextContent('Lienzo de temario');
+    await act(async () => {
+      finishSave({ pageKey: 'home', doc, actorId: 1, baseVersionId: null, updatedAt: '2026-12-01T12:00:01Z' });
+    });
+
+    expect(useEditor2Store.getState().lastSavedAt).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('Borrador al día');
+  });
+
+  it('conserva la copia local si cambia el borrador remoto y exige resolver el conflicto', async () => {
+    const first = renderEditor2('/editor-paginas-v2/p/home');
+    await screen.findByTestId('canvas');
+    act(() => {
+      useEditor2Store.getState().insertBlock(createPlacedBlock(createNestedCanvasNode()));
+    });
+    first.unmount();
+    const remote = createEmptyCanvasDoc('home');
+    const revision = '2026-12-01T12:00:01.123456Z';
+    const workspace = {
+      pageKey: 'home',
+      draft: { pageKey: 'home', doc: remote, actorId: 2, baseVersionId: null, updatedAt: revision },
+      versions: [],
+      publication: null,
+    };
+    vi.mocked(editor2Api.getWorkspace).mockResolvedValueOnce(workspace).mockResolvedValueOnce(workspace);
+    vi.mocked(editor2Api.saveDraft).mockRejectedValueOnce({ code: 'conflict' });
+    renderEditor2('/editor-paginas-v2/p/home');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('El borrador del servidor cambió');
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Publicar' })).toBeDisabled();
+    expect(editor2Api.saveDraft).not.toHaveBeenCalled();
+    expect(useEditor2Store.getState().doc?.root.slots.children).toHaveLength(1);
+
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar mis cambios' }));
+    await waitFor(() => expect(editor2Api.saveDraft).toHaveBeenCalledWith('home', expect.anything(), null, revision));
+    expect(await screen.findByRole('alert')).toHaveTextContent('El borrador del servidor cambió');
+    expect(useEditor2Store.getState().doc?.root.slots.children).toHaveLength(1);
+    confirm.mockRestore();
   });
 
   it('resuelve el título de un tema y el breadcrumb de un subtema', async () => {

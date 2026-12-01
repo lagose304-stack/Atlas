@@ -1,8 +1,8 @@
 import { ChevronDown, ChevronsDown, ChevronUp, ChevronsUp } from 'lucide-react';
-import { usePuck, walkTree, type Content } from '@puckeditor/core';
+import { usePuck, type Content } from '@puckeditor/core';
 import { useMemo } from 'react';
-import { layerOrder, moveLayer, type LayerAction } from '../domain/blockLayers';
-import { editor2PuckConfig } from './Editor2Blocks';
+import { moveLayers, type LayerAction } from '../domain/blockLayers';
+import { groupMembers, layerSlots, layoutOf, orderedLayers, patchLayerLayouts } from './puckLayers';
 
 const actions = [
   { id: 'back', label: 'Enviar al fondo', Icon: ChevronsDown },
@@ -11,42 +11,45 @@ const actions = [
   { id: 'front', label: 'Traer al frente', Icon: ChevronsUp },
 ] as const;
 
-function orderOf(items: Content) {
-  return layerOrder(items.map(item => ({ id: item.props.id, type: item.type, layer: item.props.layout?.layer })));
+function targetsFor(items: Content, id: string, checked?: ReadonlySet<string>) {
+  const anchor = items.find(item => item.props.id === id);
+  if (!anchor) return [];
+  const targets = checked ? items.filter(item => checked.has(item.props.id)) : groupMembers(items, anchor);
+  return targets.some(item => layoutOf(item).layerLocked) ? [] : targets;
 }
 
-export default function BlockLayerActions({ id }: { id: string }) {
+export default function BlockLayerActions({ id, checked }: { id: string; checked?: ReadonlySet<string> }) {
   const { appState, dispatch } = usePuck();
-  const order = useMemo(() => {
-    let found: string[] = [];
-    walkTree(appState.data, editor2PuckConfig, items => {
-      if (items.some(item => item.props.id === id)) found = orderOf(items);
-    });
-    return found;
-  }, [appState.data, id]);
-  const position = order.indexOf(id);
-  if (position < 0) return null;
+  const items = useMemo(() => layerSlots(appState.data).siblings.get(id), [appState.data, id]);
+  if (!items) return null;
+  const targetIds = new Set(targetsFor(items, id, checked).map(item => item.props.id));
+  const order = orderedLayers(items);
 
   function changeLayer(action: LayerAction) {
     dispatch({
       type: 'setData',
-      data: previous => walkTree(previous, editor2PuckConfig, items => {
-        if (!items.some(item => item.props.id === id)) return;
-        const ranks = moveLayer(orderOf(items), id, action);
-        if (ranks) return items.map(item => ({
-          ...item,
-          props: { ...item.props, layout: { ...item.props.layout, layer: ranks.get(item.props.id) } },
-        }));
-      }),
+      data: previous => {
+        const siblings = layerSlots(previous).siblings.get(id);
+        if (!siblings) return previous;
+        const moving = new Set(targetsFor(siblings, id, checked).map(item => item.props.id));
+        const ranks = moveLayers(orderedLayers(siblings), moving, action);
+        if (!ranks) return previous;
+        // Renumerar el contexto completo conserva el orden relativo de las demás capas.
+        return patchLayerLayouts(previous, new Map(siblings.map(item => [
+          item.props.id, { ...layoutOf(item), layer: ranks.get(item.props.id) },
+        ])));
+      },
     });
   }
 
   return (
-    <div className="e2-puck-actionbar__group e2-puck-actionbar__layers" role="group" aria-label="Orden de capas">
+    <div className={checked ? 'e2-layer-row__actions' : 'e2-puck-actionbar__group e2-puck-actionbar__layers'}
+      role="group" aria-label="Orden de capas">
       {actions.map(({ id: action, label, Icon }) => {
-        const unavailable = action === 'forward' || action === 'front' ? position === order.length - 1 : position === 0;
+        const unavailable = !moveLayers(order, targetIds, action);
         return (
-          <button key={action} type="button" aria-label={label} title={label} aria-disabled={unavailable}
+          <button key={action} type="button" className={checked ? 'e2-icon-button' : undefined}
+            aria-label={label} title={label} aria-disabled={unavailable} disabled={checked ? unavailable : undefined}
             onPointerDown={event => event.stopPropagation()}
             onClick={event => {
               event.stopPropagation();

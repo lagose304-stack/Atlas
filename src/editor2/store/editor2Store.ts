@@ -18,6 +18,8 @@ import {
   type Editor2VersionSummary,
 } from '../services/editor2Api';
 import { invalidatePublicDocCache } from '../public/publicDocCache';
+import { createEmptyCanvasDoc } from '../domain/defaults';
+import { draftStorageKey, readPendingDraft, writePendingDraft } from './draftCache';
 
 export const EDITOR2_HISTORY_LIMIT = 100;
 
@@ -30,7 +32,9 @@ type Editor2ApiLike = Pick<
   unpublishPage?: (typeof editor2Api)['unpublishPage'];
 };
 
-let sharedSavePromise: Promise<boolean> | null = null;
+const pendingSaves = new Map<string, Promise<boolean>>();
+const isConflict = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'code' in error && error.code === 'conflict';
 
 type MutableCanvas = Omit<NestedCanvasNode, 'slots'> & { slots: { children: AnyPlaced[] } };
 type AnyBlockLike = HeadingBlock | TextBlock | ImageBlock | MutableCanvas;
@@ -52,19 +56,18 @@ interface Editor2State {
   lastSavedAt: string | null;
   publishing: boolean;
   copiedStyle: BlockStyle | null;
+  workspaceEpoch: number;
+  recoveryKey: string | null;
+  draftConnection: 'loading' | 'ready' | 'offline' | 'conflict';
+  recoveredDraft: boolean;
 
   setDoc: (doc: CanvasDoc) => void;
+  openWorkspace: (pageKey: string, actorId: number, resolution?: 'server' | 'local') => Promise<void>;
   setPageTheme: (theme: PageTheme | undefined) => void;
   appendSection: (section: PlacedBlock) => void;
   applyBlockMove: (current: CanvasDoc, moved: CanvasDoc) => void;
   copyBlockStyle: (style: BlockStyle | null) => void;
   applyDoc: (doc: CanvasDoc) => void;
-  setWorkspaceMeta: (meta: {
-    versions: Editor2VersionSummary[];
-    publication: Editor2PublicationRecord | null;
-    baseVersionId?: string | null;
-    updatedAt?: string | null;
-  }) => void;
   selectBlock: (id: string | null) => void;
   updateBlock: (id: string, updater: (block: AnyBlockLike) => AnyBlockLike) => void;
   updateLayout: (id: string, updater: (layout: LayoutIntent) => LayoutIntent) => void;
@@ -100,6 +103,9 @@ const initialState = {
   lastSavedAt: null as string | null,
   publishing: false,
   copiedStyle: null as BlockStyle | null,
+  recoveryKey: null as string | null,
+  draftConnection: 'ready' as Editor2State['draftConnection'],
+  recoveredDraft: false,
 };
 
 function isCanvas(block: AnyBlockLike): block is MutableCanvas {
@@ -251,6 +257,7 @@ function docMutation(state: Editor2State, mutate: (doc: CanvasDoc) => CanvasDoc)
 
 export const useEditor2Store = create<Editor2State>((set, get) => ({
   ...initialState,
+  workspaceEpoch: 0,
 
   setDoc: (doc) => {
     const parsed = canvasDocSchema.safeParse(doc);
@@ -258,6 +265,7 @@ export const useEditor2Store = create<Editor2State>((set, get) => ({
       parsed.success
         ? {
             doc: parsed.data,
+            workspaceEpoch: state.workspaceEpoch + 1,
             selection: null,
             dirty: false,
             saveState: 'idle',
@@ -270,13 +278,57 @@ export const useEditor2Store = create<Editor2State>((set, get) => ({
     );
   },
 
-  setWorkspaceMeta: (meta) =>
+  openWorkspace: async (pageKey, actorId, resolution) => {
+    const recoveryKey = draftStorageKey(actorId, pageKey);
+    const previous = get();
+    const workspaceEpoch = previous.workspaceEpoch + 1;
+    const pending = previous.recoveryKey === recoveryKey && previous.dirty && previous.doc
+      ? { doc: previous.doc, updatedAt: previous.lastSavedAt, baseVersionId: previous.baseVersionId }
+      : readPendingDraft(recoveryKey, pageKey);
     set({
-      versions: meta.versions,
-      publication: meta.publication,
-      baseVersionId: meta.baseVersionId ?? null,
-      lastSavedAt: meta.updatedAt ?? null,
-    }),
+      ...initialState,
+      workspaceEpoch,
+      recoveryKey,
+      draftConnection: 'loading',
+      doc: pending?.doc ?? null,
+      dirty: pending !== null,
+      recoveredDraft: pending !== null,
+      lastSavedAt: pending?.updatedAt ?? null,
+      baseVersionId: pending?.baseVersionId ?? null,
+      puckRevision: previous.puckRevision + 1,
+    });
+
+    try {
+      const running = pendingSaves.get(recoveryKey);
+      if (running) await running;
+      if (get().workspaceEpoch !== workspaceEpoch) return;
+      const workspace = await editor2Api.getWorkspace(pageKey);
+      if (get().workspaceEpoch !== workspaceEpoch) return;
+
+      const server = workspace.draft;
+      const updatedAt = server?.updatedAt ?? null;
+      const baseVersionId = server?.baseVersionId ?? workspace.publication?.versionId ?? null;
+      const cached = running ? readPendingDraft(recoveryKey, pageKey) ?? pending : pending;
+      const local = resolution === 'server' ? null : cached;
+      const sameDoc = local && server && JSON.stringify(local.doc) === JSON.stringify(server.doc);
+      const keepLocal = local !== null && !sameDoc;
+      const conflict = keepLocal && resolution !== 'local' && local.updatedAt !== updatedAt;
+      if (!keepLocal) writePendingDraft(recoveryKey, null);
+      set({
+        doc: keepLocal ? local.doc : server?.doc ?? createEmptyCanvasDoc(pageKey),
+        dirty: keepLocal,
+        recoveredDraft: keepLocal,
+        draftConnection: conflict ? 'conflict' : 'ready',
+        lastSavedAt: conflict ? local.updatedAt : updatedAt,
+        baseVersionId: conflict ? local.baseVersionId : baseVersionId,
+        versions: workspace.versions,
+        publication: workspace.publication,
+      });
+      if (resolution === 'local' && keepLocal) await get().saveDraftNow();
+    } catch {
+      if (get().workspaceEpoch === workspaceEpoch) set({ draftConnection: 'offline' });
+    }
+  },
 
   applyDoc: (doc) => {
     const parsed = canvasDocSchema.safeParse(doc);
@@ -286,6 +338,7 @@ export const useEditor2Store = create<Editor2State>((set, get) => ({
     }
 
     set((state) => {
+      if (state.recoveryKey && state.doc?.pageKey !== parsed.data.pageKey) return {};
       if (!state.doc) {
         return {
           doc: parsed.data,
@@ -443,23 +496,36 @@ export const useEditor2Store = create<Editor2State>((set, get) => ({
   markSaveError: (message) => set({ saveState: 'error', lastError: message }),
 
   saveDraftNow: async (api = editor2Api) => {
-    if (sharedSavePromise) {
-      await sharedSavePromise;
-      const afterWait = get();
-      if (!afterWait.dirty) return afterWait.saveState !== 'error';
-    }
-
     const current = get();
-    if (!current.doc) return false;
+    if (!current.doc || current.draftConnection !== 'ready') return false;
+    const { workspaceEpoch, recoveryKey, baseVersionId, lastSavedAt } = current;
+    const key = recoveryKey ?? current.doc.pageKey;
+    const running = pendingSaves.get(key);
+    if (running) {
+      const ok = await running;
+      if (!ok || get().workspaceEpoch !== workspaceEpoch) return false;
+      return get().dirty ? get().saveDraftNow(api) : true;
+    }
     const snapshot = current.doc;
-    const baseVersionId = current.baseVersionId;
 
     set({ saveState: 'saving', lastError: null });
 
-    const run = (async (): Promise<boolean> => {
+    const run = Promise.resolve().then(async (): Promise<boolean> => {
       try {
-        const saved = await api.saveDraft(snapshot.pageKey, snapshot, baseVersionId);
+        if (get().workspaceEpoch !== workspaceEpoch) return false;
+        const saved = await api.saveDraft(snapshot.pageKey, snapshot, baseVersionId, lastSavedAt);
         const latest = get();
+        if (latest.workspaceEpoch !== workspaceEpoch) {
+          if (recoveryKey) {
+            const pending = readPendingDraft(recoveryKey, snapshot.pageKey);
+            if (pending && pending.updatedAt === lastSavedAt) {
+              writePendingDraft(recoveryKey, JSON.stringify(pending.doc) === JSON.stringify(snapshot)
+                ? null
+                : { doc: pending.doc, updatedAt: saved.updatedAt, baseVersionId: saved.baseVersionId });
+            }
+          }
+          return true;
+        }
         const unchanged = latest.doc === snapshot;
         set({
           dirty: unchanged ? false : latest.dirty,
@@ -471,15 +537,22 @@ export const useEditor2Store = create<Editor2State>((set, get) => ({
         return true;
       } catch (err) {
         const message = err instanceof Error ? err.message : 'No se pudo guardar el borrador.';
-        set({ saveState: 'error', lastError: message });
+        if (get().workspaceEpoch === workspaceEpoch) {
+          if (isConflict(err)) {
+            set({ saveState: 'idle', draftConnection: 'conflict', dirty: true });
+          } else {
+            set({ saveState: 'error', lastError: message });
+          }
+        }
         return false;
       } finally {
-        sharedSavePromise = null;
+        pendingSaves.delete(key);
       }
-    })();
+    });
 
-    sharedSavePromise = run;
+    pendingSaves.set(key, run);
     const ok = await run;
+    if (get().workspaceEpoch !== workspaceEpoch) return false;
     if (ok && get().dirty) {
       return get().saveDraftNow(api);
     }
@@ -488,38 +561,48 @@ export const useEditor2Store = create<Editor2State>((set, get) => ({
 
   createVersionNow: async (label = '', api = editor2Api) => {
     const state = get();
-    if (!state.doc) return null;
+    if (!state.doc || state.draftConnection !== 'ready') return null;
     if (state.dirty || !state.lastSavedAt) {
       const saved = await get().saveDraftNow(api);
       if (!saved) return null;
     }
     try {
-      const created = await api.createVersion(state.doc.pageKey, { label, source: 'draft' });
+      if (get().workspaceEpoch !== state.workspaceEpoch) return null;
+      const created = await api.createVersion(state.doc.pageKey, {
+        label,
+        source: 'draft',
+        expectedUpdatedAt: get().lastSavedAt,
+      });
+      if (get().workspaceEpoch !== state.workspaceEpoch) return created;
       set((prev) => ({
         versions: [created, ...prev.versions.filter((v) => v.id !== created.id)],
         lastError: null,
       }));
       return created;
     } catch (err) {
+      if (get().workspaceEpoch !== state.workspaceEpoch) return null;
       const message = err instanceof Error ? err.message : 'No se pudo crear la versión.';
-      set({ lastError: message });
+      set(isConflict(err) ? { draftConnection: 'conflict', dirty: true } : { lastError: message });
       return null;
     }
   },
 
   publishDraftNow: async (label = '', api = editor2Api) => {
     const state = get();
-    if (!state.doc) return null;
+    if (!state.doc || state.publishing || state.draftConnection !== 'ready') return null;
     set({ publishing: true, lastError: null });
     try {
       const saved = await get().saveDraftNow(api);
+      if (get().workspaceEpoch !== state.workspaceEpoch) return null;
       if (!saved) {
         set({ publishing: false });
         return null;
       }
-      const pub = await api.publishDraft(state.doc.pageKey, label);
+      const pub = await api.publishDraft(state.doc.pageKey, label, get().lastSavedAt);
       invalidatePublicDocCache(state.doc.pageKey);
+      if (get().workspaceEpoch !== state.workspaceEpoch) return pub;
       const workspace = await api.getWorkspace(state.doc.pageKey).catch(() => null);
+      if (get().workspaceEpoch !== state.workspaceEpoch) return pub;
       set((prev) => ({
         publishing: false,
         publication: pub,
@@ -543,8 +626,11 @@ export const useEditor2Store = create<Editor2State>((set, get) => ({
       }));
       return pub;
     } catch (err) {
+      if (get().workspaceEpoch !== state.workspaceEpoch) return null;
       const message = err instanceof Error ? err.message : 'No se pudo publicar el borrador.';
-      set({ publishing: false, lastError: message });
+      set(isConflict(err)
+        ? { publishing: false, draftConnection: 'conflict', dirty: true }
+        : { publishing: false, lastError: message });
       return null;
     }
   },
@@ -556,6 +642,7 @@ export const useEditor2Store = create<Editor2State>((set, get) => ({
     try {
       const pub = await api.publishVersion(state.doc.pageKey, versionId);
       invalidatePublicDocCache(state.doc.pageKey);
+      if (get().workspaceEpoch !== state.workspaceEpoch) return pub;
       set((prev) => ({
         publishing: false,
         publication: pub,
@@ -564,6 +651,7 @@ export const useEditor2Store = create<Editor2State>((set, get) => ({
       }));
       return pub;
     } catch (err) {
+      if (get().workspaceEpoch !== state.workspaceEpoch) return null;
       const message = err instanceof Error ? err.message : 'No se pudo publicar esa versión.';
       set({ publishing: false, lastError: message });
       return null;
@@ -577,6 +665,7 @@ export const useEditor2Store = create<Editor2State>((set, get) => ({
     try {
       await api.unpublishPage(state.doc.pageKey);
       invalidatePublicDocCache(state.doc.pageKey);
+      if (get().workspaceEpoch !== state.workspaceEpoch) return true;
       set((prev) => ({
         publishing: false,
         publication: null,
@@ -585,6 +674,7 @@ export const useEditor2Store = create<Editor2State>((set, get) => ({
       }));
       return true;
     } catch (err) {
+      if (get().workspaceEpoch !== state.workspaceEpoch) return false;
       const message =
         err instanceof Error
           ? err.message
@@ -599,12 +689,14 @@ export const useEditor2Store = create<Editor2State>((set, get) => ({
     if (!state.doc) return false;
     try {
       await api.deleteVersion(state.doc.pageKey, versionId);
+      if (get().workspaceEpoch !== state.workspaceEpoch) return true;
       set((prev) => ({
         versions: prev.versions.filter((v) => v.id !== versionId),
         lastError: null,
       }));
       return true;
     } catch (err) {
+      if (get().workspaceEpoch !== state.workspaceEpoch) return false;
       const message = err instanceof Error ? err.message : 'No se pudo eliminar esa versión.';
       set({ lastError: message });
       return false;
@@ -662,10 +754,28 @@ export const useEditor2Store = create<Editor2State>((set, get) => ({
     set({ copiedStyle: style ? (JSON.parse(JSON.stringify(style)) as BlockStyle) : null }),
 
   reset: () => {
-    sharedSavePromise = null;
-    set((state) => ({ ...initialState, puckRevision: state.puckRevision + 1 }));
+    set((state) => ({
+      ...initialState,
+      workspaceEpoch: state.workspaceEpoch + 1,
+      puckRevision: state.puckRevision + 1,
+    }));
   },
 }));
+
+useEditor2Store.subscribe((state, previous) => {
+  if (!state.recoveryKey || !state.doc || state.draftConnection === 'loading') return;
+  if (state.dirty) {
+    if (state.doc !== previous.doc || !previous.dirty || state.lastSavedAt !== previous.lastSavedAt || state.baseVersionId !== previous.baseVersionId) {
+      writePendingDraft(state.recoveryKey, {
+        doc: state.doc,
+        updatedAt: state.lastSavedAt,
+        baseVersionId: state.baseVersionId,
+      });
+    }
+  } else if (previous.dirty && state.workspaceEpoch === previous.workspaceEpoch) {
+    writePendingDraft(state.recoveryKey, null);
+  }
+});
 
 export function getEditor2Doc(): CanvasDoc | null {
   return useEditor2Store.getState().doc;

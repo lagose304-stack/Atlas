@@ -5,34 +5,35 @@ import { screenForWidth, type ScreenSize } from '../domain/responsive';
 
 export const ShowCanvasBackground = createContext(true);
 export const CanvasScreen = createContext<ScreenSize>('desktop');
-export const ReportCanvasScreen = createContext<((screen: ScreenSize) => void) | undefined>(undefined);
+export const PageLayoutScreen = createContext<ScreenSize | undefined>(undefined);
 
 export function ResponsiveCanvas({ children, theme, style, ...props }: ComponentPropsWithoutRef<'div'> & { theme?: PageTheme }) {
   const root = useRef<HTMLDivElement>(null);
   const [screen, setScreen] = useState<ScreenSize>('desktop');
-  const report = useContext(ReportCanvasScreen);
+  const forcedScreen = useContext(PageLayoutScreen);
   const showBackground = useContext(ShowCanvasBackground);
 
   useLayoutEffect(() => {
     const element = root.current;
+    if (forcedScreen) return;
     if (!element) return;
     const measure = () => {
       const width = element.clientWidth;
       if (!width) return;
       const next = screenForWidth(width);
       setScreen(next);
-      report?.(next);
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [report]);
+  }, [forcedScreen]);
 
+  const activeScreen = forcedScreen ?? screen;
   return (
-    <div {...props} style={{ ...pageThemeToCssVars(theme, showBackground), ...style }} ref={root} data-e2-screen={screen}>
-      <CanvasScreen.Provider value={screen}>{children}</CanvasScreen.Provider>
+    <div {...props} style={{ ...pageThemeToCssVars(theme, showBackground), ...style }} ref={root} data-e2-screen={activeScreen}>
+      <CanvasScreen.Provider value={activeScreen}>{children}</CanvasScreen.Provider>
     </div>
   );
 }

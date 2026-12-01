@@ -415,7 +415,7 @@ describe('configuración de Puck', () => {
     expect(screen.getByText('Contenido')).toBeInTheDocument();
   });
 
-  it('cambia columnas y activa breakpoints desde el campo de distribución', () => {
+  it('edita la composición ancha y conserva las coordenadas de la versión grande anterior', () => {
     const onChange = vi.fn();
     const field = config.components.heading.fields.layout as {
       render: (props: Record<string, unknown>) => ReactElement;
@@ -424,19 +424,16 @@ describe('configuración de Puck', () => {
       field,
       name: 'layout',
       id: 'layout-1',
-      value: { base: { span: 6 } },
+      value: { base: { span: 6 }, lg: { span: 12, start: 3 } },
       onChange,
     });
     render(element);
 
     fireEvent.change(screen.getByLabelText('Columnas en base'), { target: { value: '9' } });
-    expect(onChange).toHaveBeenLastCalledWith({ base: { span: 4.5 } });
+    expect(onChange).toHaveBeenLastCalledWith({ base: { span: 4.5, start: 3 } });
     fireEvent.change(screen.getByLabelText('Fila inicial en base'), { target: { value: '2' } });
-    expect(onChange).toHaveBeenLastCalledWith({ base: { span: 6, row: 1.5 } });
-
-    fireEvent.change(screen.getByLabelText('Pantalla'), { target: { value: 'md' } });
-    fireEvent.click(screen.getByLabelText('Usar distribución mediano'));
-    expect(onChange).toHaveBeenLastCalledWith({ base: { span: 6 }, md: { span: 6 } });
+    expect(onChange).toHaveBeenLastCalledWith({ base: { span: 12, start: 3, row: 1.5 } });
+    expect(screen.queryByLabelText('Pantalla')).toBeNull();
   });
 
   it('no permite un inicio que desborde las 48 columnas', () => {
@@ -458,7 +455,7 @@ describe('configuración de Puck', () => {
     expect([...start.options].map((option) => option.value)).toEqual(['', '1']);
   });
 
-  it('sincroniza breakpoints activos al editar la distribución en base', () => {
+  it('guarda la geometría anterior en una sola distribución al modificarla', () => {
     const onChange = vi.fn();
     const field = config.components.heading.fields.layout as {
       render: (props: Record<string, unknown>) => ReactElement;
@@ -476,7 +473,6 @@ describe('configuración de Puck', () => {
     fireEvent.change(screen.getByLabelText('Columnas en base'), { target: { value: '24' } });
     expect(onChange).toHaveBeenLastCalledWith({
       base: { span: 12, start: 1, row: 1 },
-      lg: { span: 12, start: 1, row: 1 },
     });
   });
 });

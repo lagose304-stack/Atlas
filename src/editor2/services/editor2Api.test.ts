@@ -74,12 +74,14 @@ describe('editor2Api', () => {
     }));
 
     const api = createEditor2Api(client);
-    const saved = await api.saveDraft('tema-1', doc);
+    const revision = '2026-11-01T00:00:00.123456+00:00';
+    const saved = await api.saveDraft('tema-1', doc, null, revision);
 
     expect(rpc).toHaveBeenCalledWith('editor2_save_draft', {
       p_page_key: 'tema-1',
       p_doc: doc,
       p_base_version_id: null,
+      p_expected_updated_at: revision,
     });
     expect(saved.doc).toEqual(doc);
     expect(saved.actorId).toBe(7);

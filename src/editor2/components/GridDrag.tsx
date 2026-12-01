@@ -14,6 +14,8 @@ import { useGridGuides } from './useGridGuides';
 import { EDITABLE_FIELD, EDIT_TEXT_REQUEST, setInlineEditMode } from './inlineEditMode';
 import { SHAPE_TEMPLATES, type ShapeTemplate } from '../domain/shapeTemplates';
 import ShapePicker from './ShapePicker';
+import { groupMembers, isLayerBlocked, layerSlots, layoutOf, patchLayerLayouts } from './puckLayers';
+import { wideIntent, withWideIntent } from '../domain/responsive';
 
 const SHAPE_DRAWER = '[data-puck-drawer-item][data-testid="drawer-item:shape"]';
 
@@ -106,27 +108,6 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function getActiveBreakpoint(grid: HTMLElement, layout: LayoutIntent): 'base' | 'md' | 'lg' {
-  const activeBp = grid
-    .closest('.e2-puck-shell')
-    ?.querySelector<HTMLElement>('.e2-layout-field__row')
-    ?.dataset.breakpoint;
-  return activeBp === 'lg' && layout.lg ? 'lg' : activeBp === 'md' && layout.md ? 'md' : 'base';
-}
-
-function getEffectiveIntent(grid: HTMLElement, layout: LayoutIntent): SpanIntent {
-  const key = getActiveBreakpoint(grid, layout);
-  const direct = layout[key];
-  if (direct) {
-    if (key === 'base' && direct.start === undefined && direct.row === undefined) {
-      const override = layout.lg ?? layout.md;
-      if (override) return { ... override, ...direct, start: override.start, row: override.row, rowSpan: direct.rowSpan ?? override.rowSpan };
-    }
-    return direct;
-  }
-  return (key === 'lg' ? layout.md : undefined) ?? layout.base;
-}
-
 function getGridMetrics(grid: HTMLElement) {
   const tracks = readGridTracks(grid);
   const rect = grid.getBoundingClientRect();
@@ -163,29 +144,17 @@ function getBlockBox(metrics: GridMetrics, blockEl: HTMLElement): GridBox {
   return { start, span, row, rowSpan };
 }
 
-function applyBoxToLayout(grid: HTMLElement, layout: LayoutIntent, box: GridBox): LayoutIntent {
-  const key = getActiveBreakpoint(grid, layout);
-  const intent = getEffectiveIntent(grid, layout);
-  const placement = {
+function applyBoxToLayout(layout: LayoutIntent, box: GridBox): LayoutIntent {
+  return withWideIntent(layout, {
+    ...wideIntent(layout),
     start: fromGridLine(box.start),
     span: fromGridSpan(box.span),
     row: fromGridLine(box.row),
     rowSpan: fromGridSpan(box.rowSpan),
-  };
-  const next: SpanIntent = { ...intent, ...placement };
-  if (key === 'base') {
-    return {
-      ...layout,
-      base: next,
-      ...(layout.md ? { md: { ...layout.md, ...placement } } : {}),
-      ...(layout.lg ? { lg: { ...layout.lg, ...placement } } : {}),
-    };
-  }
-  return { ...layout, [key]: next };
+  });
 }
 
 function computeDropArea(
-  grid: HTMLElement,
   metrics: GridMetrics,
   layout: LayoutIntent,
   box: GridBox,
@@ -195,7 +164,7 @@ function computeDropArea(
   const span = clamp(box.span, 1, GRID_COLUMNS + 1 - start);
   const row = clamp(box.row, 1, GRID_MAX_ROW);
   const rowSpan = clamp(box.rowSpan, 1, GRID_COLUMNS);
-  const nextLayout = applyBoxToLayout(grid, layout, { start, span, row, rowSpan });
+  const nextLayout = applyBoxToLayout(layout, { start, span, row, rowSpan });
   const { columns, rows } = metrics;
   const left = columns.padding + columns.start(start - 1);
   const top = rows.padding + rows.start(row - 1);
@@ -528,6 +497,7 @@ type DragSession =
       grabRow: number;
       offsetX: number;
       offsetY: number;
+      members?: { item: ComponentData; box: GridBox }[];
     }
   | {
       kind: 'resize';
@@ -551,7 +521,13 @@ function markSelectedBlock(shell: HTMLElement, id: string | null) {
   return Boolean(block);
 }
 
-export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) {
+const noLayers: ReadonlySet<string> = new Set();
+
+export default function GridDrag({ host, checkedLayers = noLayers, hiddenLayers = noLayers }: {
+  host: RefObject<HTMLDivElement>;
+  checkedLayers?: ReadonlySet<string>;
+  hiddenLayers?: ReadonlySet<string>;
+}) {
   useGridGuides(host);
   const getPuck = useGetPuck();
   const { selectedItem } = usePuck();
@@ -560,6 +536,8 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
   const [shapePickerOpen, setShapePickerOpen] = useState(false);
   const pendingShape = useRef<ShapeTemplate>('rectangle');
   const placingRef = useRef<PlaceableBlock | null>(null);
+  const layerState = useRef({ checkedLayers, hiddenLayers });
+  layerState.current = { checkedLayers, hiddenLayers };
   placingRef.current = placing;
 
   useEffect(() => {
@@ -613,8 +591,16 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
       block.focus({ preventScroll: true });
     }
 
+    function blocked(id: string | undefined, ignoreHidden = false) {
+      if (!id) return false;
+      const api = getPuck();
+      return isLayerBlocked(id, itemId => api.getItemById(itemId), parentId => api.getParentById?.(parentId),
+        ignoreHidden ? noLayers : layerState.current.hiddenLayers);
+    }
+
     function selectBlock(block: HTMLElement, moveFocus = false, keepPosition = false) {
       const blockId = block.dataset.puckComponent;
+      if (blocked(blockId)) return;
       const api = getPuck();
       const selector = blockId && api.getSelectorForId(blockId);
       const current = api.appState.ui.itemSelector;
@@ -721,7 +707,8 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
         .elementsFromPoint(clientX, clientY)
         .map((el) => el.closest<HTMLElement>('.e2-slot-grid'))
         .find((slot): slot is HTMLElement => Boolean(
-          slot && shell?.contains(slot) && !movingBlock?.contains(slot),
+          slot && shell?.contains(slot) && !movingBlock?.contains(slot) &&
+          !blocked(slot.closest<HTMLElement>('[data-puck-component]')?.dataset.puckComponent),
         ));
     }
 
@@ -741,6 +728,7 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
     }
 
     function startTextEditing(block: HTMLElement, point?: MouseEvent) {
+      if (blocked(block.dataset.puckComponent)) return false;
       const pointedField = point?.target instanceof Element ? point.target.closest<HTMLElement>(EDITABLE_FIELD) : null;
       const field = pointedField ?? Array.from(block.querySelectorAll<HTMLElement>(EDITABLE_FIELD))
         .find(candidate => candidate.closest('[data-puck-component]') === block);
@@ -823,7 +811,7 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
               rowSpan: toGridSpan(compact.rowSpan),
             };
         const labelPrefix = editor2PuckConfig.components[drag.leaf]?.label ?? drag.leaf;
-        const area = computeDropArea(drag.grid, metrics, drag.item.props.layout, box, labelPrefix);
+        const area = computeDropArea(metrics, drag.item.props.layout, box, labelPrefix);
         return { grid: drag.grid, parent: drag.parent, area };
       }
 
@@ -847,12 +835,30 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
           row: startRow,
           rowSpan: endRow - startRow + 1,
         };
-        const area = computeDropArea(drag.grid, metrics, drag.item.props.layout, box);
+        const area = computeDropArea(metrics, drag.item.props.layout, box);
         return { grid: drag.grid, parent: drag.parent, area };
       }
 
       const x = e.clientX + (drag.kind === 'move' ? drag.offsetX : 0);
       const y = e.clientY + (drag.kind === 'move' ? drag.offsetY : 0);
+      if (drag.kind === 'move' && drag.members) {
+        const grid = drag.block.parentElement;
+        const parent = grid && getGridParent(grid);
+        const metrics = grid && getGridMetrics(grid);
+        if (!grid || !parent || !metrics) return undefined;
+        const curr = pointToGridCell(metrics, x, y);
+        const boxes = drag.members.map(member => member.box);
+        const start = Math.min(...boxes.map(box => box.start));
+        const end = Math.max(...boxes.map(box => box.start + box.span));
+        const row = Math.min(...boxes.map(box => box.row));
+        const lastRow = Math.max(...boxes.map(box => box.row + box.rowSpan));
+        const colDelta = clamp(curr.col - drag.grabCol - drag.box.start, 1 - start, GRID_COLUMNS + 1 - end);
+        const rowDelta = clamp(curr.row - drag.grabRow - drag.box.row, 1 - row, GRID_MAX_ROW + 1 - lastRow);
+        const area = computeDropArea(metrics, drag.item.props.layout, {
+          start: start + colDelta, row: row + rowDelta, span: end - start, rowSpan: lastRow - row,
+        }, `${boxes.length} capas`);
+        return { grid, parent, area, translation: { colDelta, rowDelta } };
+      }
       const found = findGridAtPoint(x, y, drag.kind === 'move' ? drag.block : undefined);
       if (!found) return undefined;
       const { grid, parent, metrics } = found;
@@ -870,7 +876,7 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
           rowSpan: toGridSpan(compact.rowSpan),
         };
         const labelPrefix = editor2PuckConfig.components[drag.leaf]?.label ?? drag.leaf;
-        const area = computeDropArea(grid, metrics, drag.item.props.layout, box, labelPrefix);
+        const area = computeDropArea(metrics, drag.item.props.layout, box, labelPrefix);
         return { grid, parent, area };
       }
 
@@ -885,7 +891,7 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
           row,
           rowSpan: drag.box.rowSpan,
         };
-        const area = computeDropArea(grid, metrics, drag.item.props.layout, box);
+        const area = computeDropArea(metrics, drag.item.props.layout, box);
         return { grid, parent, area };
       }
 
@@ -895,7 +901,7 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
     function down(e: PointerEvent) {
       ignoreClick = false;
       if (!e.isPrimary || e.button !== 0 || !(e.target instanceof Element) || !shell?.contains(e.target)) return;
-      if (e.target.closest('.e2-text-color-control')) return;
+      if (e.target.closest('.e2-text-color-control, .e2-page-layers')) return;
 
       const drawer = e.target.closest('[data-puck-drawer-item]')?.getAttribute('data-testid')?.split(':')[1];
       if (drawer === 'shape') {
@@ -965,7 +971,6 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
           };
           const labelPrefix = editor2PuckConfig.components[leaf]?.label ?? leaf;
           const area = computeDropArea(
-            found.grid,
             found.metrics,
             item.props.layout,
             { start: anchor.col, span: 1, row: anchor.row, rowSpan: 1 },
@@ -1011,6 +1016,7 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
           .find((el): el is HTMLElement => Boolean(el && shell.contains(el)));
       }
       if (!block?.dataset.puckComponent || !isGridBlock(block.dataset.e2Block)) return;
+      if (blocked(block.dataset.puckComponent)) return;
 
       const existing = getPuck().getItemById(block.dataset.puckComponent);
       if (!existing) return;
@@ -1042,7 +1048,7 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
           dir: resizeHandle.dataset.e2Resize,
           initialBox: box,
         };
-        const area = computeDropArea(grid, metrics, existing.props.layout, box);
+        const area = computeDropArea(metrics, existing.props.layout, box);
         paintArea(grid, area);
         return;
       }
@@ -1053,6 +1059,30 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
       const pointerCell = pointToGridCell(metrics, grabX, grabY);
       const grabCol = clamp(pointerCell.col - box.start, 0, box.span - 1);
       const grabRow = clamp(pointerCell.row - box.row, 0, box.rowSpan - 1);
+      const id = existing.props.id;
+      const checked = layerState.current.checkedLayers;
+      const hasGroup = Boolean(layoutOf(existing).layerGroup);
+      const hasMultiSelection = checked.has(id) && checked.size > 1;
+      let members: { item: ComponentData; box: GridBox }[] | undefined;
+      if (hasGroup || hasMultiSelection) {
+        const slots = layerSlots(getPuck().appState.data);
+        const siblings = slots.siblings.get(id) ?? [];
+        const selectedTogether = hasMultiSelection && [...checked].every(otherId =>
+          !slots.byId.has(otherId) || slots.siblings.get(otherId) === siblings);
+        const items = selectedTogether ? siblings.filter(item => checked.has(item.props.id)) : groupMembers(siblings, existing);
+        if (items.length > 1) {
+          members = items.flatMap(item => {
+            const element = grid.querySelector<HTMLElement>(`:scope > [data-puck-component="${CSS.escape(item.props.id)}"]`);
+            return element && !blocked(item.props.id, true) ? [{ item, box: getBlockBox(metrics, element) }] : [];
+          });
+          if (members.length !== items.length) {
+            e.stopImmediatePropagation();
+            e.preventDefault();
+            selectBlock(block, false, true);
+            return;
+          }
+        }
+      }
 
       e.stopImmediatePropagation();
       e.preventDefault();
@@ -1069,6 +1099,7 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
         grabRow,
         offsetX: grabX - e.clientX,
         offsetY: grabY - e.clientY,
+        members,
       };
     }
 
@@ -1084,7 +1115,6 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
           const leaf = placingRef.current;
           const labelPrefix = `${editor2PuckConfig.components[leaf]?.label ?? leaf} · arrastra para definir tamaño`;
           const area = computeDropArea(
-            found.grid,
             found.metrics,
             { base: { span: 1 } },
             { start: cell.col, span: 1, row: cell.row, rowSpan: 1 },
@@ -1135,7 +1165,6 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
           const rowSpan = 6;
           const start = clamp(curr.col, 1, GRID_COLUMNS + 1 - toGridSpan(span));
           const area = computeDropArea(
-            gridHit.grid,
             gridHit.metrics,
             { base: { span, rowSpan } },
             { start, span: toGridSpan(span), row: curr.row, rowSpan: toGridSpan(rowSpan) },
@@ -1182,7 +1211,6 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
           const rowSpan = 6;
           const start = clamp(curr.col, 1, GRID_COLUMNS + 1 - toGridSpan(span));
           const area = computeDropArea(
-            gridHit.grid,
             gridHit.metrics,
             { base: { span, rowSpan } },
             { start, span: toGridSpan(span), row: curr.row, rowSpan: toGridSpan(rowSpan) },
@@ -1311,7 +1339,21 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
 
       if (session.kind === 'move') {
         if (session.moved && hit) {
-          commitPlacement(session.item, hit.parent, hit.area.layout);
+          if (session.members && hit.translation) {
+            const { colDelta, rowDelta } = hit.translation;
+            if (colDelta !== 0 || rowDelta !== 0) {
+              const updates = new Map(session.members.map(({ item, box }) => {
+                const layout = layoutOf(item);
+                return [item.props.id, withWideIntent(layout, {
+                  ...wideIntent(layout), span: fromGridSpan(box.span),
+                  start: fromGridLine(box.start + colDelta), row: fromGridLine(box.row + rowDelta),
+                })];
+              }));
+              getPuck().dispatch({ type: 'setData', data: previous => patchLayerLayouts(previous, updates) });
+            }
+          } else {
+            commitPlacement(session.item, hit.parent, hit.area.layout);
+          }
         } else {
           const block = shell?.querySelector<HTMLElement>(`[data-puck-component="${session.item.props.id}"]`);
           if (block) selectBlock(block, true, true);
@@ -1324,7 +1366,7 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
       const target = event.target instanceof Element ? event.target : null;
       const block = target?.closest<HTMLElement>('.e2-slot-grid > [data-puck-component]');
       const blockId = block?.dataset.puckComponent;
-      if (!blockId || typeof custom.detail?.text !== 'string') return;
+      if (!blockId || blocked(blockId) || typeof custom.detail?.text !== 'string') return;
       const api = getPuck();
       const nextText = custom.detail.text;
       api.dispatch({
@@ -1341,7 +1383,7 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
       const target = event.target instanceof Element ? event.target : null;
       const block = target?.closest<HTMLElement>('[data-puck-component]');
       const blockId = block?.dataset.puckComponent;
-      if (!blockId || !custom.detail?.patch || typeof custom.detail.patch !== 'object') return;
+      if (!blockId || blocked(blockId) || !custom.detail?.patch || typeof custom.detail.patch !== 'object') return;
       const api = getPuck();
       const patch = custom.detail.patch;
       api.dispatch({
@@ -1356,7 +1398,7 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
     function onTabsAdd(event: Event) {
       const detail = (event as CustomEvent<{ id?: string }>).detail;
       const tabsId = detail?.id;
-      if (!tabsId) return;
+      if (!tabsId || blocked(tabsId)) return;
       const api = getPuck();
       let newTabIndex = 0;
       api.dispatch({
@@ -1383,7 +1425,7 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
     function onAccordionAdd(event: Event) {
       const detail = (event as CustomEvent<{ id?: string }>).detail;
       const accordionId = detail?.id;
-      if (!accordionId) return;
+      if (!accordionId || blocked(accordionId)) return;
       const api = getPuck();
       let newIndex = 0;
       api.dispatch({
@@ -1414,7 +1456,7 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
     function onRemoveBlock(event: Event) {
       const detail = (event as CustomEvent<{ id?: string }>).detail;
       const targetId = detail?.id;
-      if (!targetId) return;
+      if (!targetId || blocked(targetId)) return;
       const api = getPuck();
       api.dispatch({
         type: 'setData',
@@ -1483,6 +1525,7 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
           }
         }
         const layer = e.target.closest<HTMLElement>('.e2-slot-grid > [data-puck-component]');
+        if (blocked(layer?.dataset.puckComponent)) return;
         if (layer?.dataset.e2Block === 'shape') {
           e.stopImmediatePropagation();
           selectBlock(layer, false, true);
@@ -1579,9 +1622,10 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
           return;
         }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+          if (active?.closest('.e2-page-layers')) return;
           const api = getPuck();
           const selected = api.selectedItem;
-          if (!selected) return;
+          if (!selected || blocked(selected.props.id) || selected.props.layout?.layerGroup) return;
           const pos = api.getSelectorForId(selected.props.id);
           if (!pos) return;
           e.preventDefault();
@@ -1589,9 +1633,10 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
           return;
         }
         if (e.key === 'Delete' || e.key === 'Backspace') {
+          if (active?.closest('.e2-page-layers')) return;
           const api = getPuck();
           const selected = api.selectedItem;
-          if (!selected) return;
+          if (!selected || blocked(selected.props.id)) return;
           const pos = api.getSelectorForId(selected.props.id);
           if (!pos) return;
           e.preventDefault();

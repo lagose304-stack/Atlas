@@ -44,23 +44,20 @@ import ShapeFace from './ShapeFace';
 import WeeklyButtonContent from './WeeklyButtonContent';
 import { useWeeklyButtonTopic } from './useWeeklyButtonTopic';
 import { CanvasScreen, ResponsiveCanvas } from './ResponsiveCanvas';
-import { responsiveValues } from '../domain/responsive';
+import { responsiveValues, wideIntent, withWideIntent } from '../domain/responsive';
+import type { PortraitLayout } from '../adapters/portraitLayout';
 
 type DragRef = ((element: Element | null) => void) | null;
 
 const BREAKPOINTS = ['base', 'md', 'lg'] as const;
-type BreakpointKey = (typeof BREAKPOINTS)[number];
-
-const BREAKPOINT_LABELS: Record<BreakpointKey, string> = {
-  base: 'Base',
-  md: 'Mediano',
-  lg: 'Grande',
-};
 
 const COLUMN_OPTIONS = Array.from({ length: GRID_COLUMNS }, (_, index) => index + 1);
 
 function rowStyle(layout: LayoutIntent, fitMediaToRows = false): CSSProperties {
   const styles: Record<string, string> = {};
+  const portrait = layout as PortraitLayout;
+  if (portrait.portraitInset) styles['--e2-portrait-inset'] = 'clamp(8px, 2cqw, 16px)';
+  if (portrait.portraitShapeAspect) styles['--e2-portrait-shape-ratio'] = String(portrait.portraitShapeAspect);
   if (layout.base.flexSize === 'fixed') styles['--e2-fixed-width'] = `${layout.base.widthPx ?? 240}px`;
   if (layout.base.minWidthPx) styles['--e2-min-width'] = `${layout.base.minWidthPx}px`;
   if (layout.base.maxWidthPx) styles['--e2-max-width'] = `${layout.base.maxWidthPx}px`;
@@ -455,6 +452,7 @@ export function ImageBlockView({
 }: ImageBlockViewProps & { kind?: 'image' | 'gif' }) {
   const showCaption = media?.showCaption !== false && (editing || Boolean(caption));
   const isGif = kind === 'gif';
+  const portrait = (layout as PortraitLayout).portrait === true;
   const zoomLabel = isGif ? 'Ampliar GIF' : 'Ampliar imagen';
   const [zoomed, setZoomed] = useState(false);
 
@@ -477,11 +475,12 @@ export function ImageBlockView({
             style={mediaImageStyle(fit, media)}
             onClick={!editing && zoom ? () => setZoomed(true) : undefined}
           />
-          {media?.overlayBadge ? (
+          {!portrait && media?.overlayBadge && (
             <span className={`e2-media-overlay-badge e2-media-overlay-badge--${media.overlayPosition ?? 'tl'}`}>
               {media.overlayBadge}
             </span>
-          ) : isGif && <span className="e2-gif-badge" aria-hidden="true">GIF</span>}
+          )}
+          {isGif && !media?.overlayBadge && <span className="e2-gif-badge" aria-hidden="true">GIF</span>}
           {!editing && zoom && (
             <button
               type="button"
@@ -494,6 +493,7 @@ export function ImageBlockView({
             </button>
           )}
         </div>
+        {portrait && media?.overlayBadge && <span className="e2-media-portrait-label">{media.overlayBadge}</span>}
         {showCaption && (
           <figcaption className={caption ? 'e2-media-caption' : 'e2-media-caption e2-block__placeholder'}
             style={{ textAlign: media?.captionAlign }}>
@@ -839,7 +839,21 @@ export function TableBlockView({
   editing = false,
   dragRef,
 }: TableBlockViewProps) {
-  const safeHeaders = headers.length > 0 ? headers : ['Columna 1'];
+  const portrait = (layout as PortraitLayout).portrait === true;
+  const tableViewport = useRef<HTMLDivElement>(null);
+  const [hasOverflow, setHasOverflow] = useState(false);
+  useEffect(() => {
+    const viewport = tableViewport.current;
+    if (!portrait || !viewport) return;
+    const measure = () => setHasOverflow(viewport.scrollWidth > viewport.clientWidth + 1);
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
+    observer?.observe(viewport);
+    if (viewport.firstElementChild) observer?.observe(viewport.firstElementChild);
+    return () => observer?.disconnect();
+  }, [portrait]);
+  const columnCount = portrait ? rows.reduce((count, row) => Math.max(count, row.length), headers.length) : headers.length;
+  const safeHeaders = Array.from({ length: Math.max(1, columnCount) }, (_, index) => headers[index] ?? `Columna ${index + 1}`);
   const safeRows = rows.length > 0 ? rows : [['']];
   const tableClasses = [
     'e2-table',
@@ -858,8 +872,11 @@ export function TableBlockView({
       data-e2-area={layoutHasRows(layout) || undefined}
       data-e2-block="table"
     >
-      <div className="e2-table-wrap">
-        <table className={tableClasses}>
+      {portrait && hasOverflow && <p className="e2-table-scroll-hint">Desliza la tabla para ver todas las columnas.</p>}
+      <div ref={tableViewport} className="e2-table-wrap" role={portrait && hasOverflow ? 'region' : undefined}
+        aria-label={portrait && hasOverflow ? 'Datos de la tabla' : undefined}
+        tabIndex={portrait && hasOverflow ? 0 : undefined}>
+        <table className={tableClasses} style={portrait && columnCount > 3 ? { minWidth: `${columnCount * 4.5}rem` } : undefined}>
           <thead>
             <tr style={{ background: accentColor }}>
               {safeHeaders.map((header, colIdx) => (
@@ -987,6 +1004,7 @@ export function CarouselBlockView({
   };
 
   const styles = mediaBlockStyles(layout, blockStyle);
+  const portrait = (layout as PortraitLayout).portrait === true;
   return (
     <div
       ref={(node) => {
@@ -1008,7 +1026,7 @@ export function CarouselBlockView({
             style={mediaImageStyle(fit, media)}
             onClick={!editing && zoom ? () => setZoomed(true) : undefined}
           />
-          {media?.overlayBadge && (
+          {!portrait && media?.overlayBadge && (
             <span className={`e2-media-overlay-badge e2-media-overlay-badge--${media.overlayPosition ?? 'tl'}`}>
               {media.overlayBadge}
             </span>
@@ -1066,6 +1084,7 @@ export function CarouselBlockView({
             </div>
           )}
         </div>
+        {portrait && media?.overlayBadge && <span className="e2-media-portrait-label">{media.overlayBadge}</span>}
         {media?.showCaption !== false && (current.caption || editing) && (
           <p className={`e2-carousel-caption e2-media-caption ${current.caption ? '' : 'e2-block__placeholder'}`.trim()}
             style={{ textAlign: media?.captionAlign }}>
@@ -1392,6 +1411,7 @@ export function CompareBlockView({
 }: CompareBlockViewProps) {
   const [split, setSplit] = useState(50);
   const imageStyle = mediaImageStyle(fit, media);
+  const portrait = (layout as PortraitLayout).portrait === true;
 
   const styles = mediaBlockStyles(layout, blockStyle);
   return (
@@ -1423,8 +1443,8 @@ export function CompareBlockView({
           <div className="e2-compare-divider" style={{ left: `${split}%` }} aria-hidden="true">
             <span className="e2-compare-knob">↔</span>
           </div>
-          {leftLabel && <span className="e2-compare-badge e2-compare-badge--left">{leftLabel}</span>}
-          {rightLabel && <span className="e2-compare-badge e2-compare-badge--right">{rightLabel}</span>}
+          {!portrait && leftLabel && <span className="e2-compare-badge e2-compare-badge--left">{leftLabel}</span>}
+          {!portrait && rightLabel && <span className="e2-compare-badge e2-compare-badge--right">{rightLabel}</span>}
           <input
             type="range"
             min={0}
@@ -1438,6 +1458,12 @@ export function CompareBlockView({
             onChange={(e) => setSplit(Number(e.target.value))}
           />
         </div>
+        {portrait && (leftLabel || rightLabel) && (
+          <div className="e2-compare-labels">
+            <span>{leftLabel}</span>
+            <span>{rightLabel}</span>
+          </div>
+        )}
         {media?.showCaption !== false && (caption || (editing && media?.showCaption === true)) && (
           <p className={`e2-carousel-caption e2-media-caption ${caption ? '' : 'e2-block__placeholder'}`.trim()}
             style={{ textAlign: media?.captionAlign }}>
@@ -1959,6 +1985,7 @@ export function BoxBlockView({
 export type CanvasBlockViewProps = {
   id?: string;
   layer?: number;
+  layout?: LayoutIntent;
   gap: Gap;
   blockStyle?: BlockStyle;
   children?: ReactNode;
@@ -1966,7 +1993,7 @@ export type CanvasBlockViewProps = {
   editing?: boolean;
 };
 
-export function CanvasBlockView({ id, layer, gap, blockStyle, children, dragRef, editing }: CanvasBlockViewProps) {
+export function CanvasBlockView({ id, layer, layout, gap, blockStyle, children, dragRef, editing }: CanvasBlockViewProps) {
   const responsive = responsiveValues(blockStyle, useContext(CanvasScreen), gap);
   const flow = responsive.direction === 'grid' ? undefined : responsive.direction;
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -1977,7 +2004,7 @@ export function CanvasBlockView({ id, layer, gap, blockStyle, children, dragRef,
         if (typeof dragRef === 'function') dragRef(node);
       }}
       className={`e2-block e2-block--canvas e2-gap-${responsive.gap} ${layer === undefined ? '' : 'e2-layered'} ${blockMotionClasses(blockStyle, editing)}`.trim()}
-      style={{ ...blockStyleToCss(blockStyle), zIndex: layer }}
+      style={{ ...(layout ? rowStyle(layout) : {}), ...blockStyleToCss(blockStyle), zIndex: layer }}
       data-flow={flow}
         data-flow-justify={blockStyle?.flow?.justify}
         data-flow-align={flow ? responsive.align : undefined}
@@ -2012,169 +2039,94 @@ export function CanvasBlockView({ id, layer, gap, blockStyle, children, dragRef,
   );
 }
 
-function updateBreakpoint(
-  layout: LayoutIntent,
-  breakpoint: BreakpointKey,
-  intent: SpanIntent | undefined,
-): LayoutIntent {
-  const next: LayoutIntent = { ...layout };
-
-  if (breakpoint === 'base') {
-    if (intent) {
-      next.base = intent;
-      if (next.md) next.md = { ...intent };
-      if (next.lg) next.lg = { ...intent };
-    }
-    return next;
-  }
-
-  if (intent) {
-    next[breakpoint] = intent;
-  } else {
-    delete next[breakpoint];
-  }
-
-  return next;
-}
-
 const LayoutControls: CustomFieldRender<LayoutIntent> = ({ value, onChange, id }) => {
   const layout = value ?? createLayoutIntent(24);
-  const [breakpoint, setBreakpoint] = useState<BreakpointKey>('base');
-  const rawIntent = layout[breakpoint];
-  const intent =
-    breakpoint === 'base' &&
-      rawIntent &&
-      rawIntent.start === undefined &&
-      rawIntent.row === undefined &&
-      (layout.lg || layout.md)
-      ? { ...(layout.md ?? {}), ...(layout.lg ?? {}), ...rawIntent, span: (layout.lg ?? layout.md ?? rawIntent).span }
-      : rawIntent;
-  const enabled = intent !== undefined;
-  const label = BREAKPOINT_LABELS[breakpoint];
+  const intent = wideIntent(layout);
+  const update = (next: SpanIntent) => onChange(withWideIntent(layout, next));
   return (
     <InspectorDialog label="Cuadrícula" icon={<Grid2x2 size={14} aria-hidden="true" />}>
       <div className="e2-layout-field">
-        <div className="e2-layout-field__row" data-breakpoint={breakpoint}>
-          <div className="e2-layout-field__head">
+        <div className="e2-layout-field__row">
+          <div className="e2-layout-field__controls">
             <label className="e2-layout-field__control">
-              <span>Pantalla</span>
-              <select value={breakpoint} onChange={e => setBreakpoint(e.target.value as BreakpointKey)}>
-                {BREAKPOINTS.map(key => <option key={key} value={key}>{BREAKPOINT_LABELS[key]}</option>)}
+              <span>Ancho</span>
+              <select
+                id={`${id}-base-span`}
+                value={toGridSpan(intent.span)}
+                aria-label="Columnas en base"
+                onChange={(event) =>
+                  update({
+                    ...intent, span: fromGridSpan(Number(event.target.value)),
+                    ...(intent.start === undefined ? {} : {
+                      start: Math.min(intent.start, fromGridLine(GRID_COLUMNS + 1 - Number(event.target.value))),
+                    }),
+                  })
+                }
+              >
+                {COLUMN_OPTIONS.map((column) => (
+                  <option key={column} value={column}>
+                    {column}
+                  </option>
+                ))}
               </select>
             </label>
-            {breakpoint !== 'base' && (
-              <label className="e2-layout-field__enable">
-                <input
-                  type="checkbox"
-                  checked={enabled}
-                  onChange={(event) =>
-                    onChange(
-                      updateBreakpoint(
-                        layout,
-                        breakpoint,
-                        event.target.checked
-                          ? (breakpoint === 'lg' ? layout.md ?? layout.base : layout.base)
-                          : undefined,
-                      ),
-                    )
+
+            <label className="e2-layout-field__control">
+              <span>Columna</span>
+              <select
+                id={`${id}-base-start`}
+                value={intent.start === undefined ? '' : toGridLine(intent.start)}
+                aria-label="Columna inicial en base"
+                onChange={(event) =>
+                  update({ ...intent, start: event.target.value === '' ? undefined : fromGridLine(Number(event.target.value)) })
+                }
+              >
+                <option value="">Auto</option>
+                {COLUMN_OPTIONS.slice(0, GRID_COLUMNS + 1 - toGridSpan(intent.span)).map((column) => (
+                  <option key={column} value={column}>
+                    {column}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="e2-layout-field__control">
+              <span>Fila</span>
+              <input type="number" min={1} max={GRID_MAX_ROW} placeholder="Auto"
+                value={intent.row === undefined ? '' : toGridLine(intent.row)}
+                aria-label="Fila inicial en base"
+                onChange={(event) => {
+                  const row = Number(event.target.value);
+                  if (event.target.value === '' || (Number.isInteger(row) && row >= 1 && row <= GRID_MAX_ROW)) {
+                    update({ ...intent, row: event.target.value === '' ? undefined : fromGridLine(row) });
                   }
-                  aria-label={`Usar distribución ${label.toLowerCase()}`}
-                />
-                <span>Usar</span>
-              </label>
-            )}
+                }}
+              />
+            </label>
+            <label className="e2-layout-field__control">
+              <span>Alto</span>
+              <select value={intent.rowSpan === undefined ? '' : toGridSpan(intent.rowSpan)} aria-label="Alto en base"
+                onChange={(event) => update({
+                  ...intent, rowSpan: event.target.value === '' ? undefined : fromGridSpan(Number(event.target.value)),
+                })}
+              >
+                <option value="">Auto</option>
+                {COLUMN_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
+            <label className="e2-layout-field__control">
+              <span>Vertical</span>
+              <select value={intent.verticalAlign ?? ''} aria-label="Alineación vertical en base"
+                onChange={event => update({
+                  ...intent, verticalAlign: event.target.value as SpanIntent['verticalAlign'] || undefined,
+                })}>
+                <option value="">Auto</option>
+                <option value="start">Arriba</option>
+                <option value="center">Centro</option>
+                <option value="end">Abajo</option>
+              </select>
+            </label>
           </div>
-
-          {enabled && intent && (
-            <>
-              <div className="e2-layout-field__controls">
-                <label className="e2-layout-field__control">
-                  <span>Ancho</span>
-                  <select
-                    id={`${id}-${breakpoint}-span`}
-                    value={toGridSpan(intent.span)}
-                    aria-label={`Columnas en ${label.toLowerCase()}`}
-                    onChange={(event) =>
-                      onChange(updateBreakpoint(layout, breakpoint, {
-                        ...intent, span: fromGridSpan(Number(event.target.value)),
-                        ...(intent.start === undefined ? {} : {
-                          start: Math.min(intent.start, fromGridLine(GRID_COLUMNS + 1 - Number(event.target.value))),
-                        }),
-                      }))
-                    }
-                  >
-                    {COLUMN_OPTIONS.map((column) => (
-                      <option key={column} value={column}>
-                        {column}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="e2-layout-field__control">
-                  <span>Columna</span>
-                  <select
-                    id={`${id}-${breakpoint}-start`}
-                    value={intent.start === undefined ? '' : toGridLine(intent.start)}
-                    aria-label={`Columna inicial en ${label.toLowerCase()}`}
-                    onChange={(event) =>
-                      onChange(
-                        updateBreakpoint(
-                          layout,
-                          breakpoint,
-                          { ...intent, start: event.target.value === '' ? undefined : fromGridLine(Number(event.target.value)) },
-                        ),
-                      )
-                    }
-                  >
-                    <option value="">Auto</option>
-                    {COLUMN_OPTIONS.slice(0, GRID_COLUMNS + 1 - toGridSpan(intent.span)).map((column) => (
-                      <option key={column} value={column}>
-                        {column}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="e2-layout-field__control">
-                  <span>Fila</span>
-                  <input type="number" min={1} max={GRID_MAX_ROW} placeholder="Auto"
-                    value={intent.row === undefined ? '' : toGridLine(intent.row)}
-                    aria-label={`Fila inicial en ${label.toLowerCase()}`}
-                    onChange={(event) => {
-                      const row = Number(event.target.value);
-                      if (event.target.value === '' || (Number.isInteger(row) && row >= 1 && row <= GRID_MAX_ROW)) {
-                        onChange(updateBreakpoint(layout, breakpoint, { ...intent, row: event.target.value === '' ? undefined : fromGridLine(row) }));
-                      }
-                    }}
-                  />
-                </label>
-                <label className="e2-layout-field__control">
-                  <span>Alto</span>
-                  <select value={intent.rowSpan === undefined ? '' : toGridSpan(intent.rowSpan)} aria-label={`Alto en ${label.toLowerCase()}`}
-                    onChange={(event) => onChange(updateBreakpoint(layout, breakpoint, {
-                      ...intent, rowSpan: event.target.value === '' ? undefined : fromGridSpan(Number(event.target.value)),
-                    }))}
-                  >
-                    <option value="">Auto</option>
-                    {COLUMN_OPTIONS.map((n) => <option key={n} value={n}>{n}</option>)}
-                  </select>
-                </label>
-                <label className="e2-layout-field__control">
-                  <span>Vertical</span>
-                  <select value={intent.verticalAlign ?? ''} aria-label={`Alineación vertical en ${label.toLowerCase()}`}
-                    onChange={event => onChange(updateBreakpoint(layout, breakpoint, {
-                      ...intent, verticalAlign: event.target.value as SpanIntent['verticalAlign'] || undefined,
-                    }))}>
-                    <option value="">Auto</option>
-                    <option value="start">Arriba</option>
-                    <option value="center">Centro</option>
-                    <option value="end">Abajo</option>
-                  </select>
-                </label>
-              </div>
-              <GridAreaPicker intent={intent} onChange={(area) => onChange(updateBreakpoint(layout, breakpoint, area))} />
-            </>
-          )}
+          <GridAreaPicker intent={intent} onChange={update} />
         </div>
       </div>
     </InspectorDialog>
@@ -3063,6 +3015,7 @@ export const editor2PuckConfig: Config = {
         <CanvasBlockView
           id={id}
           layer={layout?.layer}
+          layout={layout}
           gap={gap ?? 'md'}
           blockStyle={style}
           dragRef={puck?.dragRef}
@@ -3111,3 +3064,14 @@ export const editor2PuckConfig: Config = {
     ),
   },
 };
+
+for (const component of Object.values(editor2PuckConfig.components)) {
+  component.resolvePermissions = (data, { parent, permissions }) => {
+    const layout = data.props.layout as LayoutIntent | undefined;
+    if (layout?.layerLocked || parent?.props.layout?.layerLocked) {
+      return { ...permissions, drag: false, duplicate: false, delete: false, edit: false, insert: false };
+    }
+    if (layout?.layerGroup) return { ...permissions, drag: false, duplicate: false };
+    return permissions;
+  };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layerOrder, moveLayer } from './blockLayers';
+import { layerOrder, moveLayer, moveLayers } from './blockLayers';
 
 describe('capas de un grupo', () => {
   it('sitúa las formas automáticas al fondo y el contenido nuevo delante de capas explícitas', () => {
@@ -22,5 +22,13 @@ describe('capas de un grupo', () => {
     const ranks = moveLayer(order, 'c', action);
     expect([...ranks!.keys()]).toEqual(expected);
     expect(order).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('mueve una selección sin invertir el orden relativo de las capas', () => {
+    const order = ['a', 'b', 'c', 'd', 'e'];
+    const group = new Set(['b', 'd']);
+    expect([...moveLayers(order, group, 'forward')!.keys()]).toEqual(['a', 'c', 'b', 'e', 'd']);
+    expect([...moveLayers(order, group, 'front')!.keys()]).toEqual(['a', 'c', 'e', 'b', 'd']);
+    expect(moveLayers(order, new Set(['d', 'e']), 'forward')).toBeUndefined();
   });
 });

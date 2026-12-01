@@ -1,5 +1,5 @@
 import '@puckeditor/core/puck.css';
-import React, { useCallback, useContext, useRef, useState } from 'react';
+import React, { useCallback, useId, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Box,
@@ -36,12 +36,14 @@ import CanvasRowControls from './CanvasRowControls';
 import DesignInspector from './DesignInspector';
 import { editor2PuckConfig } from './Editor2Blocks';
 import GridDrag from './GridDrag';
-import { CanvasScreen, ReportCanvasScreen } from './ResponsiveCanvas';
-import { responsiveValues, type ScreenSize } from '../domain/responsive';
+import { PageLayoutScreen } from './ResponsiveCanvas';
+import { responsiveValues } from '../domain/responsive';
 import MoveBlockDialog from './MoveBlockDialog';
 import BlockLayerActions from './BlockLayerActions';
 import TextToolbar from './TextToolbar';
 import { EDIT_TEXT_REQUEST, hasInlineText } from './inlineEditMode';
+import PageLayers, { EMPTY_LAYER_IDS } from './PageLayers';
+import { isLayerBlocked } from './puckLayers';
 
 const COMPONENT_ICONS: Record<string, React.ReactNode> = {
   canvas: <LayoutGrid size={14} aria-hidden="true" />,
@@ -75,7 +77,8 @@ function FloatingBlockActions({
   children: React.ReactNode;
   parentAction?: React.ReactNode;
 }) {
-  const { selectedItem } = usePuck();
+  const { selectedItem, getItemById, getParentById } = usePuck();
+  if (selectedItem && isLayerBlocked(selectedItem.props.id, getItemById, getParentById, EMPTY_LAYER_IDS)) return <></>;
   return (
     <div className="e2-puck-actionbar">
       <div className="e2-puck-actionbar__group">
@@ -146,18 +149,25 @@ const fieldOverrides = {
 };
 
 function BlockTools({
-  doc, onSaveSection, editScreen, onEditScreenChange,
-}: Editor2CanvasProps) {
-  const { selectedItem, dispatch, getSelectorForId, getParentById } = usePuck();
-  const canvasScreen = useContext(CanvasScreen);
+  doc, onSaveSection, hidden,
+}: Editor2CanvasProps & { hidden: ReadonlySet<string> }) {
+  const { selectedItem, dispatch, getSelectorForId, getParentById, getItemById } = usePuck();
   if (!selectedItem) return (
     <section className="e2-palette" aria-label="Insertar bloques"><Puck.Components /></section>
   );
+  if (isLayerBlocked(selectedItem.props.id, getItemById, getParentById, hidden)) return (
+    <section className="e2-palette" aria-label="Insertar bloques">
+      <button type="button" className="e2-button e2-button--quiet" onClick={() => dispatch({ type: 'setUi', ui: { itemSelector: null } })}>
+        Volver a componentes
+      </button>
+    </section>
+  );
+  const grouped = Boolean(selectedItem.props.layout?.layerGroup);
   const isWeeklyButton = selectedItem.type === 'button' && selectedItem.props.variant === 'weekly';
   const parentStyle = selectedItem.type === 'shape'
     ? getParentById?.(selectedItem.props.id)?.props.style as BlockStyle | undefined
     : undefined;
-  const showFields = selectedItem.type !== 'shape' || responsiveValues(parentStyle, canvasScreen).direction === 'grid';
+  const showFields = selectedItem.type !== 'shape' || responsiveValues(parentStyle, 'desktop').direction === 'grid';
 
   const section = onSaveSection && doc.root.slots.children.find(({ block }) => toPuckId(block.type, block.id) === selectedItem.props.id);
   const handleDuplicate = () => {
@@ -210,10 +220,10 @@ function BlockTools({
               Editar texto
             </button>
           )}
-          <MoveBlockDialog key={selectedItem.props.id} doc={doc}
+          {!grouped && <MoveBlockDialog key={selectedItem.props.id} doc={doc}
             sourceId={toAtlasId(selectedItem.type as Editor2PuckType, selectedItem.props.id)}
             puckId={selectedItem.props.id}
-            labelFor={type => editor2PuckConfig.components[type]?.label ?? type} />
+            labelFor={type => editor2PuckConfig.components[type]?.label ?? type} />}
           {onSaveSection && section && (
             <button type="button" className="e2-button e2-button--quiet" onClick={() => onSaveSection(section.block.id)}>
               Guardar como plantilla
@@ -224,6 +234,7 @@ function BlockTools({
             className="e2-button e2-button--quiet"
             aria-label="Duplicar bloque"
             title="Duplicar bloque"
+            disabled={grouped}
             onClick={handleDuplicate}
           >
             <Copy size={13} aria-hidden="true" />
@@ -247,15 +258,13 @@ function BlockTools({
       {['image', 'gif', 'compare', 'button', 'topicLink', 'table', 'carousel', 'badge', 'icon', 'tabs', 'accordion'].includes(selectedItem.type) && (
           <BlockComponentTools key={`tools-${selectedItem.props.id}`} />
       )}
-      <DesignInspector key={`design-${selectedItem.props.id}`} editScreen={editScreen} onEditScreenChange={onEditScreenChange} />
+      <DesignInspector key={`design-${selectedItem.props.id}`} />
     </section>
   );
 }
 
 export type Editor2CanvasProps = {
   doc: CanvasDoc;
-  editScreen?: ScreenSize;
-  onEditScreenChange?: (screen?: ScreenSize) => void;
   onSaveSection?: (id: string) => void;
 };
 
@@ -263,8 +272,11 @@ export type Editor2CanvasProps = {
  * Lienzo editable. Puck solo aporta interacción: el documento que se conserva
  * es siempre `CanvasDoc`, validado antes de entrar en el store.
  */
-const Editor2Canvas: React.FC<Editor2CanvasProps> = ({ doc, onSaveSection, editScreen, onEditScreenChange }) => {
-  const [screen, setScreen] = useState<ScreenSize>('desktop');
+const Editor2Canvas: React.FC<Editor2CanvasProps> = ({ doc, onSaveSection }) => {
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [checked, setChecked] = useState(EMPTY_LAYER_IDS);
+  const [hidden, setHidden] = useState(EMPTY_LAYER_IDS);
+  const canvasId = useId();
   const toolbar = useRef<HTMLDivElement>(null);
   const applyDoc = useEditor2Store((state) => state.applyDoc);
   const markSaveError = useEditor2Store((state) => state.markSaveError);
@@ -293,17 +305,16 @@ const Editor2Canvas: React.FC<Editor2CanvasProps> = ({ doc, onSaveSection, editS
         headerTitle="Editor 2.0"
         headerPath={workspacePath(doc.pageKey)}
       >
-        <CanvasScreen.Provider value={screen}>
-          <BlockTools doc={doc} onSaveSection={onSaveSection} editScreen={editScreen} onEditScreenChange={onEditScreenChange} />
-        </CanvasScreen.Provider>
-        <GridDrag host={toolbar} />
-        <div className="e2-canvas-stage e2-canvas-stage--editing">
-          <ReportCanvasScreen.Provider value={setScreen}>
+        <BlockTools doc={doc} onSaveSection={onSaveSection} hidden={hidden} />
+        <PageLayers canvasId={canvasId} open={layersOpen} onToggle={setLayersOpen}
+          checked={checked} onCheck={setChecked} hidden={hidden} onHide={setHidden} />
+        <GridDrag host={toolbar} checkedLayers={checked} hiddenLayers={hidden} />
+        <div className="e2-canvas-stage e2-canvas-stage--editing" data-e2-layer-canvas={canvasId} data-e2-composition="wide">
+          <PageLayoutScreen.Provider value="desktop">
             <Puck.Preview />
-          </ReportCanvasScreen.Provider>
+          </PageLayoutScreen.Provider>
         </div>
         <CanvasRowControls host={toolbar} minRows={doc.root.props.minRows} />
-        <details className="e2-outline"><summary>Árbol de la página</summary><Puck.Outline /></details>
       </Puck>
     </div>
   );

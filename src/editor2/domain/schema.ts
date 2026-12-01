@@ -51,6 +51,9 @@ export const layoutIntentSchema = z.strictObject({
   md: spanIntentSchema.optional(),
   lg: spanIntentSchema.optional(),
   layer: z.int().min(1).max(1_000_000).optional(),
+  layerName: z.string().trim().min(1).max(80).optional(),
+  layerLocked: z.literal(true).optional(),
+  layerGroup: z.uuid().optional(),
 });
 
 const headingLevelSchema = z.union([z.literal(1), z.literal(2), z.literal(3)]);

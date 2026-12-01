@@ -12,18 +12,24 @@ export function layerOrder(items: LayerItem[]): string[] {
 }
 
 export function moveLayer(order: string[], id: string, action: LayerAction): Map<string, number> | undefined {
-  const from = order.indexOf(id);
-  if (from < 0) return;
-  const last = order.length - 1;
-  const target = {
-    forward: Math.min(last, from + 1),
-    backward: Math.max(0, from - 1),
-    front: last,
-    back: 0,
-  }[action];
-  if (from === target) return;
-  const next = order.slice();
-  next.splice(from, 1);
-  next.splice(target, 0, id);
+  return moveLayers(order, new Set([id]), action);
+}
+
+export function moveLayers(order: string[], ids: ReadonlySet<string>, action: LayerAction): Map<string, number> | undefined {
+  const moving = order.filter(id => ids.has(id));
+  const stationary = order.filter(id => !ids.has(id));
+  let next: string[];
+  if (action === 'front' || action === 'back') {
+    next = action === 'front' ? [...stationary, ...moving] : [...moving, ...stationary];
+  } else {
+    const step = action === 'forward' ? 1 : -1;
+    next = order.slice();
+    for (let i = step === 1 ? next.length - 2 : 1; i >= 0 && i < next.length; i -= step) {
+      if (ids.has(next[i]) && !ids.has(next[i + step])) {
+        [next[i], next[i + step]] = [next[i + step], next[i]];
+      }
+    }
+  }
+  if (next.every((id, index) => id === order[index])) return;
   return new Map(next.map((blockId, index) => [blockId, index + 1]));
 }

@@ -135,7 +135,7 @@ describe('DesignInspector (Fase 2 — Parte 2)', () => {
       style: { textSize: 32, responsive: { mobile: { textSize: 24 }, tablet: { textSize: 26 } }, motion: { entrance: 'fade' } },
     };
     mockSelectedItem = { type: 'text', props };
-    const { rerender } = render(<DesignInspector editScreen="mobile" onEditScreenChange={vi.fn()} />);
+    const { rerender } = render(<DesignInspector />);
     expect(screen.queryByLabelText('Tamaño del texto')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Editar ajustes de')).not.toBeInTheDocument();
 

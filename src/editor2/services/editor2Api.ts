@@ -222,6 +222,7 @@ export function createEditor2Api(client: Editor2RpcClient = supabase as unknown 
       pageKey: string,
       doc: CanvasDoc,
       baseVersionId: string | null = null,
+      expectedUpdatedAt: string | null = null,
     ): Promise<Editor2DraftRecord> {
       const safeKey = validatePageKey(pageKey);
       const safeDoc = validateDoc(safeKey, doc);
@@ -231,14 +232,14 @@ export function createEditor2Api(client: Editor2RpcClient = supabase as unknown 
       return callRpc(
         client,
         'editor2_save_draft',
-        { p_page_key: safeKey, p_doc: safeDoc, p_base_version_id: baseVersionId },
+        { p_page_key: safeKey, p_doc: safeDoc, p_base_version_id: baseVersionId, p_expected_updated_at: expectedUpdatedAt },
         editor2DraftRecordSchema,
       );
     },
 
     async createVersion(
       pageKey: string,
-      options: { label?: string; source?: 'draft' | 'version' | 'empty'; sourceVersionId?: string | null } = {},
+      options: { label?: string; source?: 'draft' | 'version' | 'empty'; sourceVersionId?: string | null; expectedUpdatedAt?: string | null } = {},
     ): Promise<Editor2VersionSummary> {
       const safeKey = validatePageKey(pageKey);
       const source = options.source ?? 'draft';
@@ -254,17 +255,18 @@ export function createEditor2Api(client: Editor2RpcClient = supabase as unknown 
           p_label: options.label ?? '',
           p_source: source,
           p_source_version_id: sourceVersionId,
+          p_expected_updated_at: options.expectedUpdatedAt ?? null,
         },
         editor2VersionSummarySchema,
       );
     },
 
-    async publishDraft(pageKey: string, label = ''): Promise<Editor2PublicationRecord> {
+    async publishDraft(pageKey: string, label = '', expectedUpdatedAt: string | null = null): Promise<Editor2PublicationRecord> {
       const safeKey = validatePageKey(pageKey);
       return callRpc(
         client,
         'editor2_publish_draft',
-        { p_page_key: safeKey, p_label: label },
+        { p_page_key: safeKey, p_label: label, p_expected_updated_at: expectedUpdatedAt },
         editor2PublicationRecordSchema,
       );
     },
