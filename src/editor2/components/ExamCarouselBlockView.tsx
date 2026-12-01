@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ArrowRight, BookOpenCheck, ChevronLeft, ChevronRight, ClipboardList } from 'lucide-react';
 import type { BlockStyle, ExamParcial, LayoutIntent, TextSizePreset } from '../domain/schema';
-import { layoutClasses } from '../domain/layout';
+import { layoutClasses, layoutHasRows } from '../domain/layout';
 import { blockMotionClasses, mergeBlockStyle } from '../domain/styleToCss';
 import {
   EXAM_PARCIAL_LABELS,
@@ -101,7 +101,7 @@ const ExamCarouselBlockView: React.FC<ExamCarouselBlockViewProps> = ({
         ...mergeBlockStyle(rowStyleCss ?? {}, blockStyle),
         ['--e2-exam-accent' as string]: accentColor,
       }}
-      data-e2-area={Object.values(layout).some((intent) => intent.row || intent.rowSpan) || undefined}
+      data-e2-area={layoutHasRows(layout) || undefined}
       data-e2-block="examCarousel"
       data-e2-custom-border={blockStyle?.border ? '' : undefined}
       data-e2-transparent={blockStyle?.background?.type === 'none' ? '' : undefined}

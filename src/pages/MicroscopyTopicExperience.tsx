@@ -1312,6 +1312,7 @@ const MicroscopyTopicExperience: React.FC<MicroscopyTopicExperienceProps> = ({ t
             setSelectedPlaca(null);
           }}
           placaId={selectedPlaca.id}
+          allowComparison
           hasInteractiveMapHint={mapPlateIds.has(selectedPlaca.id)}
           temaNombre={tema.nombre}
           subtemaNombre={selectedPlacaSubtema?.nombre}
@@ -1346,6 +1347,7 @@ const MicroscopyTopicExperience: React.FC<MicroscopyTopicExperienceProps> = ({ t
             setSelectedObjectiveSample(null);
           }}
           placaId={selectedObjectiveSample.id}
+          allowComparison
           temaNombre={selectedObjectiveSample.temaNombre}
           subtemaNombre={selectedObjectiveSample.subtemaNombre}
           aumento={selectedObjectiveSample.aumento}

@@ -17,10 +17,13 @@ import { GridAreaPicker } from './GridAreaPicker';
 import React, { cloneElement, isValidElement, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Config, CustomField, CustomFieldRender, SlotComponent } from '@puckeditor/core';
 import { EDITOR2_DEFAULT_IMAGE_SRC, createLayoutIntent } from '../domain/defaults';
-import { gridColumnValue, layoutClasses } from '../domain/layout';
+import { gridColumnValue, layoutClasses, layoutHasRows } from '../domain/layout';
 import { GRID_COLUMNS, GRID_MAX_ROW, fromGridLine, fromGridSpan, toGridLine, toGridSpan } from '../domain/gridResolution';
 import { renderRichTextContent, type RichTextV2 } from '../domain/richText';
 import type { BlockStyle, ButtonBlock, CarouselItem, Gap, HeadingTextSizePreset, LayoutIntent, MediaAppearance, PageTheme, SpanIntent, TextAppearance, TextSizePreset, VideoBlock } from '../domain/schema';
+import { shapeEdgeAccentSchema, shapeFinishSchema, shapeFinishSettingsSchema, shapeTemplateSchema, topicLinkTemplateSchema, type ShapeEdgeAccent } from '../domain/schema';
+import type { TopicLinkTemplateId } from '../domain/topicLinkTemplates';
+import type { ShapeFinish, ShapeFinishSettings, ShapeTemplate } from '../domain/shapeTemplates';
 import { DEFAULT_BOX_STYLE } from '../domain/styleSchema';
 import {
   blockMotionClasses,
@@ -36,6 +39,8 @@ import { renderAtlasIcon } from './IconPickerModal';
 import InlineRichText from './InlineRichText';
 import BadgeFace, { BADGE_SIZES, BADGE_VARIANTS } from './BadgeFace';
 import TextColorPicker from './TextColorPicker';
+import TopicLinkFace from './TopicLinkFace';
+import ShapeFace from './ShapeFace';
 import WeeklyButtonContent from './WeeklyButtonContent';
 import { useWeeklyButtonTopic } from './useWeeklyButtonTopic';
 import { CanvasScreen, ResponsiveCanvas } from './ResponsiveCanvas';
@@ -73,7 +78,7 @@ function rowStyle(layout: LayoutIntent, fitMediaToRows = false): CSSProperties {
       styles[`--e2-media-min-height-${breakpoint}`] = '0px';
     }
   }
-  return styles as CSSProperties;
+  return { ...styles, zIndex: layout.layer } as CSSProperties;
 }
 
 function mediaBlockStyles(layout: LayoutIntent, blockStyle?: BlockStyle, fitMediaToRows = true) {
@@ -185,7 +190,7 @@ export function HeadingBlockView({
       style={{ ...mergeBlockStyle(rowStyle(layout), blockStyle), ...sizeStyle }}
       data-e2-text-size={sizeStyle ? '' : undefined}
       data-e2-text-size-preset={textSizePreset}
-      data-e2-area={Object.values(layout).some((intent) => intent.row || intent.rowSpan) || undefined}
+      data-e2-area={layoutHasRows(layout) || undefined}
       data-e2-block="heading"
     >
       {editing && richText ? (
@@ -373,7 +378,7 @@ export function TextBlockView({
       className={`e2-block e2-block--text ${blockMotionClasses(blockStyle, editing)} ${layoutClasses(layout)}`.trim()}
       style={{ ...mergeBlockStyle(rowStyle(layout), blockStyle), ...sizeStyle }}
       data-e2-text-size={sizeStyle ? '' : undefined}
-      data-e2-area={Object.values(layout).some((intent) => intent.row || intent.rowSpan) || undefined}
+      data-e2-area={layoutHasRows(layout) || undefined}
       data-e2-block="text"
     >
       {isList ? (
@@ -459,7 +464,7 @@ export function ImageBlockView({
       ref={dragRef ?? undefined}
       className={`e2-block e2-block--image ${isGif ? 'e2-block--gif ' : ''}${blockMotionClasses(blockStyle, editing)} ${layoutClasses(layout)}`.trim()}
       style={styles.area}
-      data-e2-area={Object.values(layout).some((intent) => intent.row || intent.rowSpan) || undefined}
+      data-e2-area={layoutHasRows(layout) || undefined}
       data-e2-block={kind}
     >
       <figure className="e2-media-frame" style={styles.frame}>
@@ -558,7 +563,7 @@ export function DividerBlockView({
       aria-orientation={orientation}
       className={`e2-block e2-block--divider e2-block--divider-${orientation} ${blockMotionClasses(blockStyle, editing)} ${layoutClasses(layout)}`.trim()}
       style={mergeBlockStyle(rowStyle(layout), blockStyle)}
-      data-e2-area={Object.values(layout).some((intent) => intent.row || intent.rowSpan) || undefined}
+      data-e2-area={layoutHasRows(layout) || undefined}
       data-e2-block="divider"
     >
       {!isVertical && label ? (
@@ -680,7 +685,7 @@ export function ButtonBlockView({
       ref={dragRef ?? undefined}
       className={`e2-block e2-block--button ${blockMotionClasses(blockStyle, editing)} ${layoutClasses(layout)}`.trim()}
       style={{ ...mergeBlockStyle(rowStyle(layout), blockStyle), display: 'flex', justifyContent: justify }}
-      data-e2-area={Object.values(layout).some((intent) => intent.row || intent.rowSpan) || undefined}
+      data-e2-area={layoutHasRows(layout) || undefined}
       data-e2-block="button"
     >
       <a
@@ -696,6 +701,53 @@ export function ButtonBlockView({
           <WeeklyButtonContent thumbnailSrc={topic.thumbnailSrc} icon={icon}>{labelContent}</WeeklyButtonContent>
         ) : <>{icon && renderAtlasIcon(icon, 15)}{labelContent}</>}
       </a>
+      {editing && <BlockResizeHandles />}
+    </div>
+  );
+}
+
+function TopicLinkBlockView({ layout, href, variant, template, blockStyle, editing, dragRef }: {
+  layout: LayoutIntent;
+  href: string;
+  variant: 'weekly' | 'compact';
+  template?: TopicLinkTemplateId;
+  blockStyle?: BlockStyle;
+  editing?: boolean;
+  dragRef?: DragRef;
+}) {
+  const topic = useWeeklyButtonTopic(href, true);
+  return (
+    <div ref={dragRef ?? undefined}
+      className={`e2-block e2-block--topic-link ${blockMotionClasses(blockStyle, editing)} ${layoutClasses(layout)}`.trim()}
+      style={mergeBlockStyle(rowStyle(layout), blockStyle)}
+      data-e2-area={layoutHasRows(layout) || undefined}
+      data-e2-block="topicLink">
+      {(topic || editing) && <TopicLinkFace variant={variant} template={template}
+        name={topic?.name ?? 'Elige un tema o subtema'} kind={topic?.kind}
+        number={topic?.number} thumbnailSrc={topic?.thumbnailSrc}
+        href={topic && !editing ? href : undefined} />}
+      {editing && <BlockResizeHandles />}
+    </div>
+  );
+}
+
+function ShapeBlockView({ layout, shape, finish, finishSettings, accentColor, edgeAccent, blockStyle, editing, dragRef }: {
+  layout: LayoutIntent;
+  shape: ShapeTemplate;
+  finish?: ShapeFinish;
+  finishSettings?: ShapeFinishSettings;
+  accentColor?: string;
+  edgeAccent?: ShapeEdgeAccent;
+  blockStyle?: BlockStyle;
+  editing?: boolean;
+  dragRef?: DragRef;
+}) {
+  return (
+    <div ref={dragRef ?? undefined} className={`e2-block e2-block--shape ${layoutClasses(layout)}`}
+      style={rowStyle(layout)} data-e2-area="true" data-e2-block="shape"
+      aria-label={editing ? 'Forma' : undefined} aria-hidden={editing ? undefined : true}>
+      <ShapeFace shape={shape} finish={finish} finishSettings={finishSettings} accentColor={accentColor}
+        edgeAccent={edgeAccent} style={blockStyle} />
       {editing && <BlockResizeHandles />}
     </div>
   );
@@ -803,7 +855,7 @@ export function TableBlockView({
       ref={dragRef ?? undefined}
       className={`e2-block e2-block--table ${blockMotionClasses(blockStyle, editing)} ${layoutClasses(layout)}`.trim()}
       style={mergeBlockStyle(rowStyle(layout), blockStyle)}
-      data-e2-area={Object.values(layout).some((intent) => intent.row || intent.rowSpan) || undefined}
+      data-e2-area={layoutHasRows(layout) || undefined}
       data-e2-block="table"
     >
       <div className="e2-table-wrap">
@@ -943,7 +995,7 @@ export function CarouselBlockView({
       }}
       className={`e2-block e2-block--carousel ${blockMotionClasses(blockStyle, editing)} ${layoutClasses(layout)}`.trim()}
       style={styles.area}
-      data-e2-area={Object.values(layout).some((intent) => intent.row || intent.rowSpan) || undefined}
+      data-e2-area={layoutHasRows(layout) || undefined}
       data-e2-block="carousel"
     >
       <div className="e2-media-frame" style={styles.frame}>
@@ -1117,7 +1169,7 @@ export function TabsBlockView({
       }}
       className={`e2-block e2-block--tabs e2-tabs--${tabStyle} ${blockMotionClasses(blockStyle, editing)} ${layoutClasses(layout)}`.trim()}
       style={{ ...mergeBlockStyle(rowStyle(layout), blockStyle), ['--e2-tab-accent' as string]: accentColor }}
-      data-e2-area={Object.values(layout).some((intent) => intent.row || intent.rowSpan) || undefined}
+      data-e2-area={layoutHasRows(layout) || undefined}
       data-e2-block="tabs"
     >
       <div className="e2-tabs-nav" role="tablist" aria-label="Secciones de pestañas">
@@ -1275,7 +1327,7 @@ export function VideoBlockView({
       ref={dragRef ?? undefined}
       className={`e2-block e2-block--video ${blockMotionClasses(blockStyle, editing)} ${layoutClasses(layout)}`.trim()}
       style={mergeBlockStyle(rowStyle(layout), blockStyle)}
-      data-e2-area={Object.values(layout).some((intent) => intent.row || intent.rowSpan) || undefined}
+      data-e2-area={layoutHasRows(layout) || undefined}
       data-e2-block="video"
     >
       <div className="e2-video-stage" style={mediaStageStyle(media, aspect)}>
@@ -1347,7 +1399,7 @@ export function CompareBlockView({
       ref={dragRef ?? undefined}
       className={`e2-block e2-block--compare ${blockMotionClasses(blockStyle, editing)} ${layoutClasses(layout)}`.trim()}
       style={styles.area}
-      data-e2-area={Object.values(layout).some((intent) => intent.row || intent.rowSpan) || undefined}
+      data-e2-area={layoutHasRows(layout) || undefined}
       data-e2-block="compare"
     >
       <div className="e2-media-frame" style={styles.frame}>
@@ -1451,7 +1503,7 @@ export function CalloutBlockView({
       ref={dragRef ?? undefined}
       className={`e2-block e2-block--callout e2-callout--${tone} ${blockMotionClasses(blockStyle, editing)} ${layoutClasses(layout)}`.trim()}
       style={mergeBlockStyle(rowStyle(layout), blockStyle)}
-      data-e2-area={Object.values(layout).some((intent) => intent.row || intent.rowSpan) || undefined}
+      data-e2-area={layoutHasRows(layout) || undefined}
       data-e2-block="callout"
       data-e2-custom-border={blockStyle?.border ? '' : undefined}
       data-e2-transparent={blockStyle?.background?.type === 'none' ? '' : undefined}
@@ -1578,7 +1630,7 @@ export function BadgeBlockView({
       ref={dragRef ?? undefined}
       className={`e2-block e2-block--badge ${blockMotionClasses(blockStyle, editing)} ${layoutClasses(layout)}`.trim()}
       style={{ ...mergeBlockStyle(rowStyle(layout), blockStyle), display: 'flex', justifyContent: justify }}
-      data-e2-area={Object.values(layout).some((intent) => intent.row || intent.rowSpan) || undefined}
+      data-e2-area={layoutHasRows(layout) || undefined}
       data-e2-block="badge"
     >
       <BadgeFace variant={variant} color={color} size={size} icon={icon}>
@@ -1664,7 +1716,7 @@ export function IconBlockView({
       ref={dragRef ?? undefined}
       className={`e2-block e2-block--icon ${blockMotionClasses(blockStyle, editing)} ${layoutClasses(layout)}`.trim()}
       style={{ ...mergeBlockStyle(rowStyle(layout), blockStyle), display: 'flex', justifyContent: justify }}
-      data-e2-area={Object.values(layout).some((intent) => intent.row || intent.rowSpan) || undefined}
+      data-e2-area={layoutHasRows(layout) || undefined}
       data-e2-block="icon"
       role={label ? 'img' : undefined}
       aria-label={label || undefined}
@@ -1754,7 +1806,7 @@ export function AccordionBlockView({
       }}
       className={`e2-block e2-block--accordion e2-accordion--${mode} ${blockMotionClasses(blockStyle, editing)} ${layoutClasses(layout)}`.trim()}
       style={{ ...mergeBlockStyle(rowStyle(layout), blockStyle), ['--e2-accordion-accent' as string]: accentColor }}
-      data-e2-area={Object.values(layout).some((intent) => intent.row || intent.rowSpan) || undefined}
+      data-e2-area={layoutHasRows(layout) || undefined}
       data-e2-block="accordion"
     >
       {safeItems.map((sectionItem, idx) => {
@@ -1866,7 +1918,7 @@ export function BoxBlockView({
       }}
       className={`e2-block e2-block--box ${blockMotionClasses(blockStyle, editing)} ${layoutClasses(layout)}`.trim()}
       style={rowStyle(layout)}
-      data-e2-area={Object.values(layout).some((intent) => intent.row || intent.rowSpan) || undefined}
+      data-e2-area={layoutHasRows(layout) || undefined}
       data-e2-block="box"
     >
       <div data-flow={flow}
@@ -1906,6 +1958,7 @@ export function BoxBlockView({
 
 export type CanvasBlockViewProps = {
   id?: string;
+  layer?: number;
   gap: Gap;
   blockStyle?: BlockStyle;
   children?: ReactNode;
@@ -1913,7 +1966,7 @@ export type CanvasBlockViewProps = {
   editing?: boolean;
 };
 
-export function CanvasBlockView({ id, gap, blockStyle, children, dragRef, editing }: CanvasBlockViewProps) {
+export function CanvasBlockView({ id, layer, gap, blockStyle, children, dragRef, editing }: CanvasBlockViewProps) {
   const responsive = responsiveValues(blockStyle, useContext(CanvasScreen), gap);
   const flow = responsive.direction === 'grid' ? undefined : responsive.direction;
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -1923,8 +1976,8 @@ export function CanvasBlockView({ id, gap, blockStyle, children, dragRef, editin
         rootRef.current = node;
         if (typeof dragRef === 'function') dragRef(node);
       }}
-      className={`e2-block e2-block--canvas e2-gap-${responsive.gap} ${blockMotionClasses(blockStyle, editing)}`.trim()}
-      style={blockStyleToCss(blockStyle)}
+      className={`e2-block e2-block--canvas e2-gap-${responsive.gap} ${layer === undefined ? '' : 'e2-layered'} ${blockMotionClasses(blockStyle, editing)}`.trim()}
+      style={{ ...blockStyleToCss(blockStyle), zIndex: layer }}
       data-flow={flow}
         data-flow-justify={blockStyle?.flow?.justify}
         data-flow-align={flow ? responsive.align : undefined}
@@ -2160,6 +2213,8 @@ const defaultTextLayout: LayoutIntent = { base: { span: 10, rowSpan: 2 } };
 const defaultImageLayout: LayoutIntent = { base: { span: 6, rowSpan: 4 } };
 const defaultDividerLayout: LayoutIntent = { base: { span: 12, rowSpan: 1 } };
 const defaultButtonLayout: LayoutIntent = { base: { span: 6, rowSpan: 1 } };
+const defaultTopicLinkLayout: LayoutIntent = { base: { span: 12, rowSpan: 2 } };
+const defaultShapeLayout: LayoutIntent = { base: { span: 12, rowSpan: 6 } };
 const defaultTableLayout: LayoutIntent = { base: { span: 12, rowSpan: 4 } };
 const defaultCarouselLayout: LayoutIntent = { base: { span: 10, rowSpan: 6 } };
 const defaultVideoLayout: LayoutIntent = { base: { span: 12, rowSpan: 6 } };
@@ -2181,6 +2236,8 @@ const LEAF_COMPONENT_NAMES = [
   'callout',
   'divider',
   'button',
+  'topicLink',
+  'shape',
   'table',
   'carousel',
   'badge',
@@ -2204,7 +2261,7 @@ export const editor2PuckConfig: Config = {
     seccionesGuardadas: { components: ['canvas'], visible: false },
     contenido: {
       title: 'Contenido',
-      components: ['heading', 'text', 'badge', 'icon', 'callout', 'table', 'button', 'divider', 'examCarousel'],
+      components: ['heading', 'text', 'badge', 'icon', 'callout', 'table', 'button', 'topicLink', 'shape', 'divider', 'examCarousel'],
     },
     multimedia: {
       title: 'Multimedia',
@@ -2447,6 +2504,33 @@ export const editor2PuckConfig: Config = {
           editing={puck?.isEditing}
           dragRef={puck?.dragRef}
         />
+      ),
+    },
+
+    topicLink: {
+      label: 'Tema/Subtema',
+      inline: true,
+      defaultProps: { layout: defaultTopicLinkLayout, href: '', variant: 'weekly' },
+      fields: { layout: layoutField },
+      render: ({ layout, href, variant, template, style, puck }) => (
+        <TopicLinkBlockView layout={layout ?? defaultTopicLinkLayout}
+          href={typeof href === 'string' ? href : ''} variant={variant === 'compact' ? 'compact' : 'weekly'}
+          template={topicLinkTemplateSchema.safeParse(template).data}
+          blockStyle={style} editing={puck?.isEditing} dragRef={puck?.dragRef} />
+      ),
+    },
+
+    shape: {
+      label: 'Forma',
+      inline: true,
+      defaultProps: { layout: defaultShapeLayout, shape: 'rectangle' },
+      fields: { layout: layoutField },
+      render: ({ layout, shape, finish, finishSettings, accentColor, edgeAccent, style, puck }) => (
+        <ShapeBlockView layout={layout ?? defaultShapeLayout} shape={shapeTemplateSchema.safeParse(shape).data ?? 'rectangle'}
+          finish={shapeFinishSchema.safeParse(finish).data} accentColor={accentColor}
+          finishSettings={shapeFinishSettingsSchema.safeParse(finishSettings).data}
+          edgeAccent={shapeEdgeAccentSchema.safeParse(edgeAccent).data}
+          blockStyle={style} editing={puck?.isEditing} dragRef={puck?.dragRef} />
       ),
     },
 
@@ -2975,9 +3059,10 @@ export const editor2PuckConfig: Config = {
           disallow: ['canvas'],
         },
       },
-      render: ({ id, gap, style, content, puck }) => (
+      render: ({ id, layout, gap, style, content, puck }) => (
         <CanvasBlockView
           id={id}
+          layer={layout?.layer}
           gap={gap ?? 'md'}
           blockStyle={style}
           dragRef={puck?.dragRef}

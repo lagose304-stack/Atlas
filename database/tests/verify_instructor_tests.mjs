@@ -678,6 +678,7 @@ try {
     await apply('add_instructor_multi_point_answers');
     await apply('unique_instructor_attempt_per_account');
     await apply('setup_instructor_question_bank');
+    await apply('fix_instructor_bank_save_revision_conflict');
     await apply('update_instructor_bank_exam');
     await apply('delete_instructor_test_drafts');
     await apply('preserve_instructor_question_images');
@@ -709,7 +710,15 @@ try {
       groups: [{ id: 'comparison-group', titulo: '', item_ids: [question.id, ...prompts.map(prompt => prompt.id)] }],
       questions: [question, ...prompts],
     };
-    await call('atlas_save_instructor_bank_topic', [1, 0, topic]);
+    const conflict = { code: 'P0001', message: /Otra persona modificó este tema del banco/ };
+    await reject(() => call('atlas_save_instructor_bank_topic', [1, 42, topic]), conflict);
+    const topicCreated = await call('atlas_save_instructor_bank_topic', [1, 0, topic]);
+    const changedTopic = { ...topic, groups: [{ ...topic.groups[0], titulo: 'Comparación actualizada' }] };
+    const topicUpdated = await call('atlas_save_instructor_bank_topic', [1, topicCreated.revision, changedTopic]);
+    check(topicUpdated.revision === topicCreated.revision + 1, 'La revisión vigente permite guardar el tema');
+    await reject(() => call('atlas_save_instructor_bank_topic', [1, topicCreated.revision, topic]), conflict);
+    const currentTopic = await call('atlas_get_instructor_bank_topic', [1]);
+    assert.deepEqual(currentTopic, topicUpdated, 'Un guardado con revisión obsoleta conserva el contenido y la revisión');
     let bank = await call('atlas_save_instructor_test', [null, null, {
       nombre: 'Versus del banco', instrucciones: '', mode: 'bank', questions_per_topic: 1,
     }, '001122']);

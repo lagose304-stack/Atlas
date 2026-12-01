@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { BadgeInfo, BookOpen, ClipboardList, GraduationCap, House, Search, Wrench } from 'lucide-react';
+import { BadgeInfo, BookOpen, ClipboardList, GraduationCap, House, Search } from 'lucide-react';
 import { IMAGE_VIEWER_VISIBILITY_EVENT, ImageViewerVisibilityDetail, OPEN_HEADER_SEARCH_EVENT } from '../constants/uiEvents';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -21,7 +21,6 @@ const MENU_ITEMS = [
   { key: 'inicio', label: 'Inicio', icon: House, path: '/' },
   { key: 'temario', label: 'Temario', icon: BookOpen, path: '/temario' },
   { key: 'evaluaciones', label: 'Evaluaciones', icon: ClipboardList, path: '/evaluaciones' },
-  { key: 'herramientas', label: 'Herramientas', icon: Wrench, path: '/herramientas' },
   { key: 'registro', label: 'Registro', icon: GraduationCap, path: 'https://registrohistolab.pages.dev/' },
   { key: 'creditos', label: 'Créditos', icon: BadgeInfo, path: '/creditos' },
 ] as const;
@@ -215,7 +214,6 @@ const Header: React.FC<HeaderProps> = ({ disableInteractions = false, onBeforeNa
       return pathname === '/temario' || pathname.startsWith('/subtemas/') || pathname.startsWith('/ver-placas/');
     }
     if (key === 'evaluaciones') return pathname === '/evaluaciones' || pathname.startsWith('/evaluaciones/');
-    if (key === 'herramientas') return pathname === '/herramientas' || pathname.startsWith('/herramientas/');
     if (key === 'registro') return false;
     if (key === 'creditos') return pathname === '/creditos';
     return false;
@@ -1048,7 +1046,6 @@ const styles: { [key: string]: React.CSSProperties } = {
     margin: '0 auto',
     padding: 0,
     display: 'grid',
-    gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
     gap: '8px',
     width: '100%',
     maxWidth: '1600px',
@@ -1175,7 +1172,6 @@ const styles: { [key: string]: React.CSSProperties } = {
     margin: 0,
     padding: '0 4px',
     display: 'grid',
-    gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
     gap: '6px',
     width: '100%',
     boxSizing: 'border-box',

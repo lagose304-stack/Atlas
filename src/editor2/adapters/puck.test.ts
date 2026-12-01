@@ -34,6 +34,8 @@ describe('adaptador Puck', () => {
       'callout',
       'divider',
       'button',
+      'topicLink',
+      'shape',
       'table',
       'carousel',
       'badge',
@@ -71,6 +73,36 @@ describe('adaptador Puck', () => {
     const doc = createEmptyCanvasDoc('home', { children: [createPlacedBlock(button)] });
     expect(fromPuckData(toPuckData(doc))).toEqual(doc);
   });
+
+  it.each(['/subtemas/12', '/ver-placas/34', ''])('conserva el bloque Tema/Subtema con destino %s', href => {
+    const doc = createEmptyCanvasDoc('home', {
+      children: [createPlacedBlock({ id: TEXT_ID, type: 'topicLink', props: { href, variant: 'compact' } })],
+    });
+    expect(fromPuckData(toPuckData(doc))).toEqual(doc);
+  });
+
+  it.each(['weekly', 'compact'] as const)('conserva la plantilla del tema en variante %s', variant => {
+    const doc = createEmptyCanvasDoc('home', {
+      children: [createPlacedBlock({
+        id: TEXT_ID, type: 'topicLink', props: { href: '/subtemas/12', variant, template: 'practical' },
+      })],
+    });
+    expect(fromPuckData(toPuckData(doc))).toEqual(doc);
+  });
+
+  it.each([{}, { finish: 'dots', accentColor: '#4572a0',
+    finishSettings: { dots: { spacing: 18, diameter: 7 }, grid: { spacing: 32, thickness: 2 } },
+    edgeAccent: { side: 'right', color: '#0f172a', width: 10, inset: 3 } }] as const)(
+    'conserva geometría, relleno, decoración %j y posición al guardar y recargar', decoration => {
+      const shape = createPlacedBlock({
+        id: IMAGE_ID, type: 'shape',
+        props: { shape: 'ellipse', ...decoration, style: { background: { type: 'solid', color: '#aabbcc' }, opacity: 0.4 } },
+      });
+      shape.layout = { base: { span: 9, start: 3, row: 2, rowSpan: 5 }, lg: { span: 14, start: 2, row: 1, rowSpan: 6 }, layer: 2 };
+      const doc = createEmptyCanvasDoc('home', { children: [shape] });
+      expect(fromPuckData(toPuckData(doc))).toEqual(doc);
+    },
+  );
 
   it('conserva primitivos, layout y un canvas anidado en la ida y vuelta', () => {
     const doc = createEmptyCanvasDoc('tema-1', {

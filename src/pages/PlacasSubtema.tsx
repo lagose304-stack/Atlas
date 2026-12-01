@@ -1133,6 +1133,7 @@ const PlacasSubtemaContent: React.FC = () => {
             setSelectedPlaca(null);
           }}
           placaId={selectedPlaca.id}
+          allowComparison
           hasInteractiveMapHint={placasConMapa.has(selectedPlaca.id)}
           temaNombre={temaNombre}
           subtemaNombre={subtema?.nombre}

@@ -1,5 +1,5 @@
 import '@puckeditor/core/puck.css';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useContext, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Box,
@@ -19,6 +19,7 @@ import {
   MousePointerClick,
   PenLine,
   Sparkles,
+  Square,
   Table2,
   Tag,
   Trash2,
@@ -26,7 +27,7 @@ import {
 } from 'lucide-react';
 import { Puck, usePuck, type Data } from '@puckeditor/core';
 import { fromPuckData, toAtlasId, toPuckId, toPuckCompatibleData, type Editor2PuckData, type Editor2PuckType } from '../adapters/puck';
-import { EDITOR2_SCHEMA_VERSION, type CanvasDoc } from '../domain/schema';
+import { EDITOR2_SCHEMA_VERSION, type BlockStyle, type CanvasDoc } from '../domain/schema';
 import { workspacePath } from '../services/pageIndex';
 import { useEditor2Store } from '../store/editor2Store';
 import BlockBreadcrumb from './BlockBreadcrumb';
@@ -36,8 +37,9 @@ import DesignInspector from './DesignInspector';
 import { editor2PuckConfig } from './Editor2Blocks';
 import GridDrag from './GridDrag';
 import { CanvasScreen, ReportCanvasScreen } from './ResponsiveCanvas';
-import type { ScreenSize } from '../domain/responsive';
+import { responsiveValues, type ScreenSize } from '../domain/responsive';
 import MoveBlockDialog from './MoveBlockDialog';
+import BlockLayerActions from './BlockLayerActions';
 import TextToolbar from './TextToolbar';
 import { EDIT_TEXT_REQUEST, hasInlineText } from './inlineEditMode';
 
@@ -54,6 +56,8 @@ const COMPONENT_ICONS: Record<string, React.ReactNode> = {
   compare: <Columns2 size={14} aria-hidden="true" />,
   callout: <MessageSquareText size={14} aria-hidden="true" />,
   divider: <Minus size={14} aria-hidden="true" />,
+  topicLink: <MousePointerClick size={14} aria-hidden="true" />,
+  shape: <Square size={14} aria-hidden="true" />,
   button: <MousePointerClick size={14} aria-hidden="true" />,
   table: <Table2 size={14} aria-hidden="true" />,
   carousel: <GalleryHorizontal size={14} aria-hidden="true" />,
@@ -62,16 +66,17 @@ const COMPONENT_ICONS: Record<string, React.ReactNode> = {
   examCarousel: <Columns2 size={14} aria-hidden="true" />,
 };
 
-const fieldOverrides = {
-  actionBar: ({
-    label,
-    children,
-    parentAction,
-  }: {
-    label?: string;
-    children: React.ReactNode;
-    parentAction?: React.ReactNode;
-  }) => (
+function FloatingBlockActions({
+  label,
+  children,
+  parentAction,
+}: {
+  label?: string;
+  children: React.ReactNode;
+  parentAction?: React.ReactNode;
+}) {
+  const { selectedItem } = usePuck();
+  return (
     <div className="e2-puck-actionbar">
       <div className="e2-puck-actionbar__group">
         {parentAction}
@@ -85,9 +90,14 @@ const fieldOverrides = {
           <span>{label || 'Mover'}</span>
         </button>
       </div>
+      {selectedItem && <BlockLayerActions id={selectedItem.props.id} />}
       <div className="e2-puck-actionbar__group">{children}</div>
     </div>
-  ),
+  );
+}
+
+const fieldOverrides = {
+  actionBar: FloatingBlockActions,
   drawerItem: ({ name }: { name: string }) => (
     <div className="e2-drawer-chip">
       <span className="e2-drawer-chip__icon" aria-hidden="true">
@@ -138,13 +148,16 @@ const fieldOverrides = {
 function BlockTools({
   doc, onSaveSection, editScreen, onEditScreenChange,
 }: Editor2CanvasProps) {
-  const { selectedItem, dispatch, getSelectorForId } = usePuck();
-  const [weeklyRequestId, setWeeklyRequestId] = useState<string | null>(null);
+  const { selectedItem, dispatch, getSelectorForId, getParentById } = usePuck();
+  const canvasScreen = useContext(CanvasScreen);
   if (!selectedItem) return (
     <section className="e2-palette" aria-label="Insertar bloques"><Puck.Components /></section>
   );
   const isWeeklyButton = selectedItem.type === 'button' && selectedItem.props.variant === 'weekly';
-  const requestWeekly = selectedItem.type === 'button' && weeklyRequestId === selectedItem.props.id;
+  const parentStyle = selectedItem.type === 'shape'
+    ? getParentById?.(selectedItem.props.id)?.props.style as BlockStyle | undefined
+    : undefined;
+  const showFields = selectedItem.type !== 'shape' || responsiveValues(parentStyle, canvasScreen).direction === 'grid';
 
   const section = onSaveSection && doc.root.slots.children.find(({ block }) => toPuckId(block.type, block.id) === selectedItem.props.id);
   const handleDuplicate = () => {
@@ -227,16 +240,14 @@ function BlockTools({
           </button>
         </div>
       </div>
-      <div className="e2-settings__fields"><Puck.Fields wrapFields={false} /></div>
+      {showFields && <div className="e2-settings__fields"><Puck.Fields wrapFields={false} /></div>}
       {['text', 'heading'].includes(selectedItem.type) && (
         <TextToolbar key={selectedItem.props.id} />
       )}
-      {['image', 'gif', 'compare', 'button', 'table', 'carousel', 'badge', 'icon', 'tabs', 'accordion'].includes(selectedItem.type) && (
-          <BlockComponentTools key={`tools-${selectedItem.props.id}`} requestWeekly={requestWeekly}
-            onWeeklyRequestClose={() => setWeeklyRequestId(null)} />
+      {['image', 'gif', 'compare', 'button', 'topicLink', 'table', 'carousel', 'badge', 'icon', 'tabs', 'accordion'].includes(selectedItem.type) && (
+          <BlockComponentTools key={`tools-${selectedItem.props.id}`} />
       )}
-      <DesignInspector key={`design-${selectedItem.props.id}`} editScreen={editScreen} onEditScreenChange={onEditScreenChange}
-        onRequestWeeklyButton={() => setWeeklyRequestId(selectedItem.props.id)} />
+      <DesignInspector key={`design-${selectedItem.props.id}`} editScreen={editScreen} onEditScreenChange={onEditScreenChange} />
     </section>
   );
 }

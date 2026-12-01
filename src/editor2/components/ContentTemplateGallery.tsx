@@ -2,20 +2,22 @@ import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Ligh
 import type { CSSProperties } from 'react';
 import micrograph from '../../assets/imagenes/placa_817_cerebelo_miniatura.webp';
 import { COMPONENT_TEMPLATE_FAMILIES, structureTemplateForText, type IconTemplate, type TableTemplate } from '../domain/componentTemplates';
-import { createLayoutIntent, EDITOR2_DEFAULT_IMAGE_SRC } from '../domain/defaults';
+import { createLayoutIntent } from '../domain/defaults';
+import { topicLinkTemplateSchema } from '../domain/schema';
+import { TOPIC_LINK_TEMPLATES, TOPIC_LINK_TEMPLATE_IDS } from '../domain/topicLinkTemplates';
 import type { BlockStyle, MediaAppearance } from '../domain/styleSchema';
-import { weeklyButtonDestination } from '../domain/weeklyButtonDestination';
 import { blockStyleToCss, buttonStyleToCss, mediaImageStyle, mediaStageStyle } from '../domain/styleToCss';
+import TopicLinkFace from './TopicLinkFace';
 import BlockTemplateGallery from './BlockTemplateGallery';
 import { CalloutBlockView, DividerBlockView, IconBlockView, TableBlockView } from './Editor2Blocks';
 import { renderAtlasIcon } from './IconPickerModal';
-import WeeklyButtonContent from './WeeklyButtonContent';
 
 const labels = {
   icon: 'Plantillas de icono',
   callout: 'Plantillas de nota / aviso',
   table: 'Plantillas de tabla',
   button: 'Plantillas de botón',
+  topicLink: 'Plantillas de tema/subtema',
   divider: 'Plantillas de separador',
   examCarousel: 'Plantillas de pruebas por parcial',
   image: 'Plantillas de imagen',
@@ -30,7 +32,7 @@ const labels = {
 
 type StructureType = 'box' | 'tabs' | 'accordion';
 type TemplateType = keyof typeof labels;
-export type ContentTemplateType = Exclude<TemplateType, StructureType>;
+export type ContentTemplateType = Exclude<TemplateType, StructureType | 'topicLink'>;
 const previewLayout = createLayoutIntent();
 
 type Props = {
@@ -39,10 +41,35 @@ type Props = {
   style: BlockStyle;
   pageTextColor?: string;
   onApply: (style: BlockStyle, patch: Record<string, unknown>) => void;
-  onRequestWeeklyButton?: () => void;
 };
 
-export default function ContentTemplateGallery({ type, properties, style, pageTextColor, onApply, onRequestWeeklyButton }: Props) {
+export default function ContentTemplateGallery({ type, properties, style, pageTextColor, onApply }: Props) {
+  if (type === 'topicLink') {
+    const variant = properties.variant === 'compact' ? 'compact' : 'weekly';
+    const selected = topicLinkTemplateSchema.safeParse(properties.template).data ?? 'weekly';
+    const sizes = [{ label: 'Gruesa', value: 'weekly' }, { label: 'Compacta', value: 'compact' }] as const;
+    return (
+      <BlockTemplateGallery label={labels[type]} variant={type}
+        controls={
+          <div className="e2-segmented" role="group" aria-label="Tamaño de la ficha">
+            {sizes.map(({ label, value }) => (
+              <button key={value} type="button" aria-pressed={variant === value}
+                className={variant === value ? 'is-active' : undefined}
+                onClick={() => { if (variant !== value) onApply(style, { variant: value }); }}>
+                {label}
+              </button>
+            ))}
+          </div>
+        }
+        templates={TOPIC_LINK_TEMPLATE_IDS.map(template => ({
+          label: TOPIC_LINK_TEMPLATES[template].label,
+          sample: <TopicLinkFace variant={variant} template={template} name="Cerebelo" number="01" thumbnailSrc={micrograph} preview />,
+          active: selected === template,
+          onSelect: () => onApply(style, { template }),
+        }))} />
+    );
+  }
+
   return <BlockTemplateGallery label={labels[type]} variant={type}
     templates={COMPONENT_TEMPLATE_FAMILIES.map(family => {
       if (type === 'box' || type === 'tabs' || type === 'accordion') {
@@ -108,18 +135,10 @@ export default function ContentTemplateGallery({ type, properties, style, pageTe
         return {
           label: family.label,
           sample: <span className={`e2-cta-btn e2-cta-btn--${variant}`} style={buttonStyleToCss(variant, color)}>
-            {variant === 'weekly' ? (
-              <WeeklyButtonContent thumbnailSrc={EDITOR2_DEFAULT_IMAGE_SRC} icon={icon}>
-                <span className="e2-weekly-button__label">Ver lámina</span>
-              </WeeklyButtonContent>
-            ) : <>{icon && renderAtlasIcon(icon, 13)} Ver lámina</>}
+            {icon && renderAtlasIcon(icon, 13)} Ver lámina
           </span>,
-          active: (properties.variant ?? 'solid') === variant && properties.color === color && properties.icon === icon &&
-            (variant !== 'weekly' || (typeof properties.href === 'string' && !!weeklyButtonDestination(properties.href))),
-          onSelect: () => {
-            if (variant === 'weekly') onRequestWeeklyButton?.();
-            else onApply(style, { variant, color, icon });
-          },
+          active: (properties.variant ?? 'solid') === variant && properties.color === color && properties.icon === icon,
+          onSelect: () => onApply(style, { variant, color, icon }),
         };
       }
       if (type === 'divider') {

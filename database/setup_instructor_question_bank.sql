@@ -215,15 +215,16 @@ BEGIN
     false
   );
   SELECT * INTO v FROM public.instructor_question_bank WHERE tema_id = p_tema_id FOR UPDATE;
+  -- Los conflictos de revisión deben llegar al editor sin reintentos de PostgREST.
   IF NOT FOUND THEN
     IF coalesce(p_revision, 0) <> 0 THEN
-      RAISE EXCEPTION 'Otra persona modificó este tema del banco. Vuelve a abrirlo.' USING ERRCODE = '40001';
+      RAISE EXCEPTION 'Otra persona modificó este tema del banco. Vuelve a abrirlo.';
     END IF;
     INSERT INTO public.instructor_question_bank(tema_id, content, revision, updated_by, updated_at)
       VALUES (p_tema_id, v_clean, 1, v_actor, now()) RETURNING * INTO v;
   ELSE
     IF p_revision IS DISTINCT FROM v.revision THEN
-      RAISE EXCEPTION 'Otra persona modificó este tema del banco. Vuelve a abrirlo.' USING ERRCODE = '40001';
+      RAISE EXCEPTION 'Otra persona modificó este tema del banco. Vuelve a abrirlo.';
     END IF;
     UPDATE public.instructor_question_bank
       SET content = v_clean, revision = v.revision + 1, updated_by = v_actor, updated_at = now()

@@ -5173,7 +5173,7 @@ body {
   padding: 0 !important;
   gap: 8px !important;
   display: grid !important;
-  grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
   align-items: stretch !important;
   background: transparent !important;
   backdrop-filter: none !important;
@@ -5285,7 +5285,7 @@ body {
 
 @media (max-width: 960px) {
   .atlas-header-nav-list {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
     gap: 6px !important;
   }
 }
@@ -5312,7 +5312,7 @@ body {
 
 .atlas-compact-nav-list {
   display: grid !important;
-  grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
   gap: 6px !important;
   width: 100% !important;
   min-width: 0 !important;
@@ -5405,7 +5405,7 @@ body {
 
 @media (max-width: 960px) {
   .atlas-compact-nav-list {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
     gap: 5px !important;
   }
 }

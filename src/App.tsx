@@ -43,7 +43,6 @@ const Evaluaciones = lazy(() => import('./pages/Evaluaciones'));
 const AccesoDenegado = lazy(() => import('./pages/AccesoDenegado'));
 const Estadisticas = lazy(() => import('./pages/Estadisticas'));
 const HistorialAuditoria = lazy(() => import('./pages/HistorialAuditoria'));
-const Herramientas = lazy(() => import('./pages/Herramientas'));
 const ComparadorPlacas = lazy(() => import('./pages/ComparadorPlacas'));
 const DesafioIdentificacion = lazy(() => import('./pages/DesafioIdentificacion'));
 const Creditos = lazy(() => import('./pages/Creditos'));
@@ -169,7 +168,7 @@ const App: React.FC = () => {
           {/* Ruta pública */}
           <Route path="/" element={<Home />} />
           <Route path="/temario" element={<TemarioPublico />} />
-          <Route path="/herramientas" element={<Herramientas />} />
+          <Route path="/herramientas" element={<Navigate to="/temario" replace />} />
           <Route path="/herramientas/comparador" element={<ComparadorPlacas />} />
           <Route path="/herramientas/identificador" element={<DesafioIdentificacion />} />
           <Route path="/creditos" element={<Creditos />} />

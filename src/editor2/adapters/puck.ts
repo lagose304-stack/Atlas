@@ -2,6 +2,12 @@ import type { Data } from '@puckeditor/core';
 import {
   canvasDocSchema,
   buttonVariantSchema,
+  topicLinkVariantSchema,
+  topicLinkTemplateSchema,
+  shapeTemplateSchema,
+  shapeFinishSchema,
+  shapeFinishSettingsSchema,
+  shapeEdgeAccentSchema,
   headingTextSizePresetSchema,
   textSizePresetSchema,
   imageSrcSchema,
@@ -9,6 +15,8 @@ import {
   type AccordionItem,
   type BlockStyle,
   type ButtonBlock,
+  type TopicLinkBlock,
+  type ShapeBlock,
   type CanvasDoc,
   type CarouselItem,
   type Gap,
@@ -27,6 +35,8 @@ import {
 import { richTextToPlain, sanitizeRichTextV2 } from '../domain/richText';
 import { sanitizeBlockStyle, sanitizeMediaAppearance, sanitizePageTheme } from '../domain/styleSchema';
 
+import { weeklyButtonDestination } from '../domain/weeklyButtonDestination';
+
 export const EDITOR2_PUCK_TYPES = [
   'heading',
   'text',
@@ -37,6 +47,8 @@ export const EDITOR2_PUCK_TYPES = [
   'callout',
   'divider',
   'button',
+  'topicLink',
+  'shape',
   'table',
   'carousel',
   'badge',
@@ -111,6 +123,16 @@ export type PuckDividerData = {
     widthPercent?: number;
     style?: BlockStyle;
   };
+};
+
+export type PuckTopicLinkData = {
+  type: 'topicLink';
+  props: TopicLinkBlock['props'] & { id: string; layout: LayoutIntent };
+};
+
+export type PuckShapeData = {
+  type: 'shape';
+  props: ShapeBlock['props'] & { id: string; layout: LayoutIntent };
 };
 
 export type PuckButtonData = {
@@ -333,6 +355,8 @@ export type PuckBlockData =
   | PuckCalloutData
   | PuckDividerData
   | PuckButtonData
+  | PuckTopicLinkData
+  | PuckShapeData
   | PuckTableData
   | PuckCarouselData
   | PuckBadgeData
@@ -369,6 +393,8 @@ type AnyBlockLike =
         style?: BlockStyle;
       };
     }
+  | TopicLinkBlock
+  | ShapeBlock
   | {
       id: string;
       type: 'button';
@@ -652,6 +678,32 @@ function puckFromPlaced(item: AnyPlacedLike): PuckBlockData {
           ...(item.block.props.color ? { color: item.block.props.color } : {}),
           ...(item.block.props.label ? { label: item.block.props.label } : {}),
           ...(item.block.props.widthPercent ? { widthPercent: item.block.props.widthPercent } : {}),
+          ...styleProp,
+        },
+      };
+    case 'shape':
+      return {
+        type: 'shape',
+        props: {
+          id: toPuckId('shape', item.block.id),
+          layout,
+          shape: item.block.props.shape,
+          ...(item.block.props.finish ? { finish: item.block.props.finish } : {}),
+          ...(item.block.props.finishSettings ? { finishSettings: item.block.props.finishSettings } : {}),
+          ...(item.block.props.edgeAccent ? { edgeAccent: item.block.props.edgeAccent } : {}),
+          ...(item.block.props.accentColor ? { accentColor: item.block.props.accentColor } : {}),
+          ...styleProp,
+        },
+      };
+    case 'topicLink':
+      return {
+        type: 'topicLink',
+        props: {
+          id: toPuckId('topicLink', item.block.id),
+          layout,
+          href: item.block.props.href,
+          variant: item.block.props.variant,
+          ...(item.block.props.template ? { template: item.block.props.template } : {}),
           ...styleProp,
         },
       };
@@ -958,6 +1010,44 @@ function placedFromPuck(item: PuckBlockData, insideBox = false): AnyPlacedLike {
             ...(color ? { color } : {}),
             ...(label ? { label } : {}),
             ...(widthPercent !== undefined ? { widthPercent } : {}),
+            ...styleProp,
+          },
+        },
+        layout,
+      };
+    }
+    case 'shape': {
+      const finish = shapeFinishSchema.safeParse(item.props.finish).data;
+      const finishSettings = shapeFinishSettingsSchema.safeParse(item.props.finishSettings).data;
+      const edgeAccent = shapeEdgeAccentSchema.safeParse(item.props.edgeAccent).data;
+      const accentColor = normalizeHexColor(item.props.accentColor);
+      return {
+        block: {
+          id: toAtlasId('shape', item.props.id),
+          type: 'shape',
+          props: {
+            shape: shapeTemplateSchema.safeParse(item.props.shape).data ?? 'rectangle',
+            ...(finish ? { finish } : {}),
+            ...(finishSettings ? { finishSettings } : {}),
+            ...(edgeAccent ? { edgeAccent } : {}),
+            ...(accentColor ? { accentColor } : {}),
+            ...styleProp,
+          },
+        },
+        layout,
+      };
+    }
+    case 'topicLink': {
+      const href = typeof item.props.href === 'string' ? item.props.href : '';
+      const template = topicLinkTemplateSchema.safeParse(item.props.template).data;
+      return {
+        block: {
+          id: toAtlasId('topicLink', item.props.id),
+          type: 'topicLink',
+          props: {
+            href: href.length <= 500 && weeklyButtonDestination(href) ? href : '',
+            variant: topicLinkVariantSchema.safeParse(item.props.variant).data ?? 'weekly',
+            ...(template ? { template } : {}),
             ...styleProp,
           },
         },

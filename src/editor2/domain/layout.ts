@@ -17,6 +17,7 @@ export function gridColumnValue(intent: SpanIntent): string {
 export function layoutClassList(layout: LayoutIntent): string[] {
   const classes: string[] = layout.base.flexSize ? [`e2-flex-${layout.base.flexSize}`] : [];
 
+  if (layout.layer !== undefined) classes.push('e2-layered');
   if (layout.base.minWidthPx) classes.push('e2-flex-min');
   if (layout.base.maxWidthPx) classes.push('e2-flex-max');
   if (layout.base.anchor) classes.push(`e2-anchor-${layout.base.anchor}`);
@@ -36,4 +37,8 @@ export function layoutClassList(layout: LayoutIntent): string[] {
 
 export function layoutClasses(layout: LayoutIntent): string {
   return layoutClassList(layout).join(' ');
+}
+
+export function layoutHasRows(layout: LayoutIntent): boolean {
+  return LAYOUT_BREAKPOINTS.some(key => Boolean(layout[key]?.row || layout[key]?.rowSpan));
 }

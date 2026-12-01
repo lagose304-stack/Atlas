@@ -32,12 +32,19 @@ interface PlateSlot {
 const createSlot = (): PlateSlot => ({ plate: null, zoom: 1, pan: { x: 0, y: 0 }, showSignalings: false });
 
 const ComparadorPlacas: React.FC = () => {
-  const goBack = useSmartBackNavigation('/herramientas');
-  const [initialParams] = useState(() => ({
-    ids: LETTERS.map(letter => Number(getPreservedSearchParam(`placa${letter}`)) || null),
-    count: getPreservedSearchParam('modo'),
-    layout: getPreservedSearchParam('distribucion'),
-  }));
+  const goBack = useSmartBackNavigation('/temario');
+  const [initialParams] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    // Al entrar desde el visor, no completar los espacios vacíos con otra comparación guardada.
+    const readParam = params.get('origen') === 'visor'
+      ? (key: string) => params.get(key)
+      : getPreservedSearchParam;
+    return {
+      ids: LETTERS.map(letter => Number(readParam(`placa${letter}`)) || null),
+      count: readParam('modo'),
+      layout: readParam('distribucion'),
+    };
+  });
   const [plateCount, setPlateCount] = useState<PlateCount>(() =>
     initialParams.count === '2' ? 2 : initialParams.count === '3' ? 3 : initialParams.count === '4' ? 4 :
       initialParams.ids[3] ? 4 : initialParams.ids[2] ? 3 : 2);
@@ -212,7 +219,7 @@ const ComparadorPlacas: React.FC = () => {
             type="button"
             className="comparador-appbar-close-btn"
             onClick={goBack}
-            title="Volver a Herramientas (Esc)"
+            title="Salir del comparador (Esc)"
           >
             <span className="comparador-appbar-close-badge" aria-hidden="true">✕</span>
             <span>Salir</span>

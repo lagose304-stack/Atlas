@@ -2,6 +2,9 @@ import { z } from 'zod';
 import { richTextSchema, richTextV1Schema } from './richText';
 import { GRID_COLUMNS, GRID_MAX_ROW, GRID_STEP, fromGridLine, fromGridSpan } from './gridResolution';
 import { blockStyleSchema, mediaAppearanceSchema, pageThemeSchema, responsiveGapSchema } from './styleSchema';
+import { weeklyButtonDestination } from './weeklyButtonDestination';
+import { TOPIC_LINK_TEMPLATE_IDS } from './topicLinkTemplates';
+import { SHAPE_FINISH_IDS, SHAPE_SETTING_KEYS, SHAPE_TEMPLATE_IDS } from './shapeTemplates';
 
 export { richTextSchema, richTextV1Schema };
 export type { RichTextV1, RichTextV2, RichTextValue, TextRun } from './richText';
@@ -47,6 +50,7 @@ export const layoutIntentSchema = z.strictObject({
   base: spanIntentSchema,
   md: spanIntentSchema.optional(),
   lg: spanIntentSchema.optional(),
+  layer: z.int().min(1).max(1_000_000).optional(),
 });
 
 const headingLevelSchema = z.union([z.literal(1), z.literal(2), z.literal(3)]);
@@ -145,6 +149,20 @@ export const buttonBlockSchema = z.strictObject({
     icon: z.string().max(40).optional(),
     thumbnailSrc: imageSrcSchema.optional(),
     align: z.enum(['left', 'center', 'right']).optional(),
+    style: blockStyleSchema.optional(),
+  }),
+});
+
+export const topicLinkVariantSchema = z.enum(['weekly', 'compact']);
+export const topicLinkTemplateSchema = z.enum(TOPIC_LINK_TEMPLATE_IDS);
+
+export const topicLinkBlockSchema = z.strictObject({
+  id: uuidSchema,
+  type: z.literal('topicLink'),
+  props: z.strictObject({
+    href: z.string().max(500).refine(href => href === '' || !!weeklyButtonDestination(href)),
+    variant: topicLinkVariantSchema,
+    template: topicLinkTemplateSchema.optional(),
     style: blockStyleSchema.optional(),
   }),
 });
@@ -287,12 +305,40 @@ export const examCarouselBlockSchema = z.strictObject({
   }),
 });
 
+export const shapeTemplateSchema = z.enum(SHAPE_TEMPLATE_IDS);
+export const shapeFinishSchema = z.enum(SHAPE_FINISH_IDS);
+export const shapeFinishSettingsSchema = z.partialRecord(
+  shapeFinishSchema,
+  z.partialRecord(z.enum(SHAPE_SETTING_KEYS), z.int().min(0).max(360)),
+);
+export const shapeEdgeAccentSchema = z.strictObject({
+  side: z.enum(['left', 'right', 'top', 'bottom']),
+  color: z.string().regex(/^#[0-9a-f]{6}$/i),
+  width: z.int().min(1).max(32),
+  inset: z.int().min(0).max(24).optional(),
+});
+export type ShapeEdgeAccent = z.infer<typeof shapeEdgeAccentSchema>;
+export const shapeBlockSchema = z.strictObject({
+  id: uuidSchema,
+  type: z.literal('shape'),
+  props: z.strictObject({
+    shape: shapeTemplateSchema,
+    finish: shapeFinishSchema.optional(),
+    finishSettings: shapeFinishSettingsSchema.optional(),
+    edgeAccent: shapeEdgeAccentSchema.optional(),
+    accentColor: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+    style: blockStyleSchema.optional(),
+  }),
+});
+
 export const leafBlockUnionSchema = z.union([
   headingBlockSchema,
   textBlockSchema,
   imageBlockSchema,
   dividerBlockSchema,
   buttonBlockSchema,
+  topicLinkBlockSchema,
+  shapeBlockSchema,
   tableBlockSchema,
   carouselBlockSchema,
   videoBlockSchema,
@@ -465,7 +511,9 @@ export const pageKeySchema = currentDocSchema.shape.pageKey;
 // Zod gives the transform a parsed copy. Upgrade each legacy coordinate only once.
 const legacyDocSchema = currentDocSchema.extend({ schemaVersion: z.literal(1) }).transform(doc => {
   function doubleGrid(layout: LayoutIntent) {
-    for (const intent of Object.values(layout)) {
+    for (const breakpoint of LAYOUT_BREAKPOINTS) {
+      const intent = layout[breakpoint];
+      if (!intent) continue;
       intent.span *= 2;
       if (intent.start !== undefined) intent.start = 2 * intent.start - 1;
       if (intent.row !== undefined) intent.row = 2 * intent.row - 1;
@@ -495,6 +543,8 @@ export type HeadingBlock = z.infer<typeof headingBlockSchema>;
 export type TextBlock = z.infer<typeof textBlockSchema>;
 export type ImageBlock = z.infer<typeof imageBlockSchema>;
 export type DividerBlock = z.infer<typeof dividerBlockSchema>;
+export type TopicLinkBlock = z.infer<typeof topicLinkBlockSchema>;
+export type ShapeBlock = z.infer<typeof shapeBlockSchema>;
 export type ButtonBlock = z.infer<typeof buttonBlockSchema>;
 export type TableBlock = z.infer<typeof tableBlockSchema>;
 export type CarouselItem = z.infer<typeof carouselItemSchema>;
@@ -532,6 +582,8 @@ export type BlockType =
   | 'callout'
   | 'divider'
   | 'button'
+  | 'topicLink'
+  | 'shape'
   | 'table'
   | 'carousel'
   | 'badge'

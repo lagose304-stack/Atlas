@@ -4,7 +4,7 @@ import { readWeeklyFacts } from './blocks/weeklyHistologyFactsData';
 import React, { useState, useEffect, useMemo } from 'react';
 import useEmblaCarousel from 'embla-carousel-react';
 import { CalendarDays, BookOpen, ArrowRight, Sparkles, Microscope, Maximize2, ZoomIn } from 'lucide-react';
-import '../styles/weeklyHistology.css';
+import { ImageCornerMarks, WeeklyTopicCardFace } from './WeeklyTopicCardFace';
 import type { ContentBlock, BlockType } from '../types/contentBlocks';
 import ImageViewerModal from './ImageViewerModal';
 import { renderBoldText } from './BoldField';
@@ -28,15 +28,6 @@ import {
 } from './histology-blocks';
 import examenIllustration from '../assets/imagenes/examen.png';
 import ExamWeekTestsCarousel from './ExamWeekTestsCarousel';
-
-const ImageCornerMarks: React.FC = () => (
-  <div aria-hidden="true" style={{ position: 'absolute', inset: '8px', pointerEvents: 'none', zIndex: 3 }}>
-    <span style={{ position: 'absolute', top: 0, left: 0, width: '13px', height: '13px', borderTop: '2.5px solid rgba(255,255,255,0.85)', borderLeft: '2.5px solid rgba(255,255,255,0.85)', borderRadius: '2px 0 0 0' }} />
-    <span style={{ position: 'absolute', top: 0, right: 0, width: '13px', height: '13px', borderTop: '2.5px solid rgba(255,255,255,0.85)', borderRight: '2.5px solid rgba(255,255,255,0.85)', borderRadius: '0 2px 0 0' }} />
-    <span style={{ position: 'absolute', bottom: 0, left: 0, width: '13px', height: '13px', borderBottom: '2.5px solid rgba(255,255,255,0.85)', borderLeft: '2.5px solid rgba(255,255,255,0.85)', borderRadius: '0 0 0 2px' }} />
-    <span style={{ position: 'absolute', bottom: 0, right: 0, width: '13px', height: '13px', borderBottom: '2.5px solid rgba(255,255,255,0.85)', borderRight: '2.5px solid rgba(255,255,255,0.85)', borderRadius: '0 0 2px 0' }} />
-  </div>
-);
 
 const RichTextValue: React.FC<{ value: string; className?: string; style?: React.CSSProperties }> = ({ value, className, style }) => {
   if (!value) return null;
@@ -642,66 +633,14 @@ const WeeklyTopicCard: React.FC<{
   const finalId = resolvedId || topic.id;
   const finalLogo = resolvedLogo || topic.logo;
 
-  return (
-    <a
-      className="cb-weekly-topic"
-      data-topic-number={displayNumber}
-      href={finalId ? `/subtemas/${finalId}` : undefined}
-      style={{
-        ['--weekly-accent' as string]: accent,
-        position: 'relative',
-        display: 'grid',
-        gridTemplateColumns: adaptiveTopicCols,
-        alignItems: 'center',
-        gap: topicCount === 1 ? '16px' : topicCount === 2 ? '12px' : '12px',
-        padding: adaptiveTopicPadding,
-        overflow: 'hidden',
-        borderRadius: topicCount === 1 ? '16px' : topicCount === 2 ? '14px' : '11px',
-        background: 'linear-gradient(115deg, rgba(255, 255, 255, 0.96) 0%, rgba(244, 250, 255, 0.9) 100%)',
-        border: '1.3px solid rgba(147, 213, 248, 0.7)',
-        boxShadow: '0 2px 10px rgba(12, 69, 104, 0.04), inset 0 1px 0 #ffffff',
-        color: weeklyTopicColor || '#071b31',
-        fontSize: weeklyTopicSize || (topicCount === 1 ? '1.38rem' : topicCount === 2 ? '1.15rem' : '0.98rem'),
-        textDecoration: 'none',
-        transition: 'transform .2s ease, box-shadow .2s ease, border-color .2s ease, background .2s ease',
-      }}
-    >
-      <span aria-hidden style={{ position: 'absolute', inset: '4px auto 4px 0', width: '3.5px', borderRadius: '0 999px 999px 0', background: `linear-gradient(180deg, ${accent}, #38bdf8)` }} />
-      <span className="cb-weekly-lens" aria-hidden="true"><span className="cb-weekly-lens-window">
-      {finalLogo ? (
-        <img
-          className="cb-weekly-topic-thumb"
-          src={getCloudinaryImageUrl(finalLogo, 'thumbSmall')}
-          alt=""
-          style={{
-            width: adaptiveTopicLogoSize,
-            height: adaptiveTopicLogoSize,
-            objectFit: 'cover',
-            borderRadius: topicCount === 1 ? '12px' : '11px',
-            border: '1.2px solid #ffffff',
-            boxShadow: `0 2px 6px ${accent}25`,
-          }}
-        />
-      ) : (
-        <span aria-hidden style={{ display: 'grid', placeItems: 'center', width: adaptiveTopicLogoSize, height: adaptiveTopicLogoSize, borderRadius: topicCount === 1 ? '12px' : '11px', color: accent, background: `${accent}12`, border: `1px solid ${accent}25`, fontSize: topicCount === 1 ? '1.45em' : '1.25em' }}>
-          <Microscope size={24} strokeWidth={1.5} />
-        </span>
-      )}
-      {finalLogo && <ImageCornerMarks />}
-      </span></span>
-      <span className="cb-weekly-topic-copy" style={{ display: 'grid', gap: topicCount === 2 ? '2px' : '4px', minWidth: 0 }}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', width: 'fit-content', padding: topicCount === 1 ? '4px 10px' : topicCount === 2 ? '2px 7px' : '1px 5px', borderRadius: '4px', background: `${accent}14`, color: accent, fontSize: topicCount === 1 ? '0.92rem' : topicCount === 2 ? '0.78rem' : '.72em', fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase' }}>
-          Tema {displayNumber}
-        </span>
-        <strong style={{ overflow: 'visible', fontSize: topicCount === 1 ? 'clamp(1.38rem, 1.8vw, 1.68rem)' : topicCount === 2 ? 'clamp(1.1rem, 1.4vw, 1.3rem)' : undefined, fontWeight: Number(weeklyTopicWeight || 800), lineHeight: 1.25 }}>
-          {topic.name}
-        </strong>
-      </span>
-      <span className="cb-weekly-topic-arrow" aria-hidden style={{ display: 'grid', placeItems: 'center', width: topicCount === 1 ? '42px' : topicCount === 2 ? '34px' : '28px', height: topicCount === 1 ? '42px' : topicCount === 2 ? '34px' : '28px', borderRadius: '50%', color: accent, background: `${accent}12`, border: `1px solid ${accent}25`, fontSize: topicCount === 1 ? '1.6em' : topicCount === 2 ? '1.35em' : '1.15em', fontWeight: 700 }}>
-        ›
-      </span>
-    </a>
-  );
+  return <WeeklyTopicCardFace
+    name={topic.name}
+    displayNumber={displayNumber}
+    href={finalId ? `/subtemas/${finalId}` : undefined}
+    thumbnailSrc={finalLogo ? getCloudinaryImageUrl(finalLogo, 'thumbSmall') : undefined}
+    {...{ topicCount, accent, adaptiveTopicCols, adaptiveTopicPadding, adaptiveTopicLogoSize,
+      weeklyTopicColor, weeklyTopicSize, weeklyTopicWeight }}
+  />;
 };
 
 const BlockItem: React.FC<{

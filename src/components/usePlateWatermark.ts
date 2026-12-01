@@ -1,12 +1,19 @@
 import { useLayoutEffect, useRef } from 'react';
 import { DIRECT_VIEW_TRANSFORM_EVENT, type DirectViewDetail } from './viewerTouchNavigation';
+import icon from '../assets/icons/laboratorio.ico';
 
-export function watermarkPlacement(image: { left: number; top: number; right: number; bottom: number }, frame: { width: number; height: number }, mark: { width: number; height: number }) {
+export const plateWatermark = {
+  icon,
+  name: 'Atlas Histolab',
+  domain: 'https://atlas-histolab.pages.dev',
+};
+
+export function watermarkPlacement(image: { left: number; top: number; right: number; bottom: number }, frame: { width: number; height: number }, mark: { width: number; height: number }, maxMargin = 14) {
   const left = Math.max(0, image.left), top = Math.max(0, image.top);
   const right = Math.min(frame.width, image.right), bottom = Math.min(frame.height, image.bottom);
   const width = right - left, height = bottom - top;
   if (width <= 0 || height <= 0 || !mark.width || !mark.height) return null;
-  const margin = Math.min(14, width / 10, height / 10);
+  const margin = Math.min(maxMargin, width / 10, height / 10);
   const scale = Math.min(1, (width - margin * 2) / mark.width, (height - margin * 2) / mark.height);
   return { left: left + margin, top: bottom - margin - mark.height * scale, scale };
 }

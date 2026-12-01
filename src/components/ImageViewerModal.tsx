@@ -3,12 +3,13 @@ import RegionBordersOverlay from './RegionBordersOverlay';
 import React, { useId, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { regionBorderStyle } from '../utils/regionBorderStyle';
 import { createPortal } from 'react-dom';
-import { ZoomIn, ZoomOut, RotateCcw, RotateCw, Pencil, Maximize2, Minimize2, PanelRightClose, PanelRightOpen, Shield, Eye, EyeOff } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ChevronRight, Columns2, ZoomIn, ZoomOut, RotateCcw, RotateCw, Pencil, Maximize2, Minimize2, PanelRightClose, PanelRightOpen, Shield, Eye, EyeOff } from 'lucide-react';
 import { appendLaserPoint, LASER_TRAIL_LIFETIME, prepareLaserStroke, splitLaserTrail, type LaserPoint } from './laserTrail';
 import ViewerWhiteboard, { type WhiteboardTool } from './ViewerWhiteboard';
 import { paintTouchView, type ViewerTransform } from './viewerTouchNavigation';
 import { useViewerInteraction } from './useViewerInteraction';
-import { usePlateWatermark } from './usePlateWatermark';
+import { plateWatermark, usePlateWatermark } from './usePlateWatermark';
 import { renderBoldText } from './BoldField';
 import { IMAGE_VIEWER_VISIBILITY_EVENT, ImageViewerVisibilityDetail } from '../constants/uiEvents';
 import { acquireAtlasScrollLock, releaseAtlasScrollLock } from '../constants/scrollLock';
@@ -16,7 +17,6 @@ import { supabase } from '../services/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import type { InteractiveMapViewerSection } from './InteractiveMapViewerModal';
 import laboratoryLogo from '../assets/logos/laboratorio.png';
-import laboratoryIcon from '../assets/icons/laboratorio.ico';
 import PlateEditorPanel, { MarkerLocation } from './PlateEditorPanel';
 import { replaceCloudinaryImage } from '../services/cloudinary';
 import { invalidateImageCache } from '../services/cloudinaryImages';
@@ -48,6 +48,7 @@ interface ImageViewerModalProps {
   srcZoom?: string;
   onClose: () => void;
   placaId?: number | string | null;
+  allowComparison?: boolean;
   hasInteractiveMapHint?: boolean;
   hideSidebar?: boolean;
   showMarkerNumbers?: boolean;
@@ -409,6 +410,7 @@ const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
   srcZoom,
   onClose,
   placaId,
+  allowComparison = false,
   hasInteractiveMapHint,
   hideSidebar = false,
   showMarkerNumbers = false,
@@ -2711,6 +2713,21 @@ const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
   }, [hasInfo, imageSize, isDesktop, position.x, position.y, zoomLevel]);
 
   const showSidebar = !hideSidebar && hasInfo && sidebarOpen;
+  const comparePlateId = Number(placaId);
+  const compareLink = allowComparison && currentIsPublished && (isDesktop || !showSidebar) &&
+    Number.isSafeInteger(comparePlateId) && comparePlateId > 0 ? (
+    <Link
+      className="viewer-compare-link"
+      to={`/herramientas/comparador?origen=visor&placaA=${comparePlateId}&modo=2`}
+      onClick={event => {
+        if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) exitFullscreenSafely();
+      }}
+    >
+      <span className="viewer-compare-icon" aria-hidden="true"><Columns2 size={15} /></span>
+      <span>Comparar</span>
+      <ChevronRight className="viewer-compare-arrow" size={13} aria-hidden="true" />
+    </Link>
+  ) : null;
   const isImagePointVisible = (x: number, y: number) => {
     const container = containerRef.current;
     if (!container || !imageSize) return true;
@@ -2891,6 +2908,8 @@ const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
           Cerrar
         </button>
 
+        {compareLink && <div className="viewer-compare-position" data-viewer-backdrop>{compareLink}</div>}
+
         {!hideSidebar && hasInfo && !showSidebar && (
           <button data-viewer-backdrop
             type="button"
@@ -2900,7 +2919,7 @@ const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
             style={{
               position: 'absolute',
               top: '16px',
-              right: '16px',
+              right: compareLink ? '144px' : '16px',
               background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, rgba(239, 246, 255, 0.92) 100%)',
               color: '#0284c7',
               border: '1.5px solid rgba(186, 230, 253, 0.9)',
@@ -2947,10 +2966,12 @@ const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
             aria-label="Editar esta placa"
             style={{
               position: 'absolute',
-              top: '16px',
-              right: showSidebar
-                ? (isDesktop ? '16px' : 'calc(min(320px, 90vw) + 14px)')
-                : (!hideSidebar && hasInfo ? '66px' : '16px'),
+              top: compareLink && !showSidebar && hasInfo && windowWidth < 360 ? '64px' : '16px',
+              right: showSidebar && !isDesktop
+                ? 'calc(min(320px, 90vw) + 14px)'
+                : showSidebar
+                ? (compareLink ? '144px' : '16px')
+                : (!hideSidebar && hasInfo ? (compareLink ? '194px' : '66px') : (compareLink ? '144px' : '16px')),
               background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, rgba(240, 247, 255, 0.92) 100%)',
               color: '#1d4ed8',
               border: '1.5px solid rgba(147, 197, 253, 0.85)',
@@ -3733,9 +3754,9 @@ const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
 
         {!isPlateImageLoading && (
           <div ref={watermarkRef} className="atlas-plate-watermark" aria-hidden="true" style={{ visibility: 'hidden' }}>
-            <img className="atlas-plate-watermark-icon" src={laboratoryIcon} alt="" draggable={false} />
-            <span className="atlas-plate-watermark-name">Atlas Histolab</span>
-            <span className="atlas-plate-watermark-domain">https://atlas-histolab.pages.dev</span>
+            <img className="atlas-plate-watermark-icon" src={plateWatermark.icon} alt="" draggable={false} />
+            <span className="atlas-plate-watermark-name">{plateWatermark.name}</span>
+            <span className="atlas-plate-watermark-domain">{plateWatermark.domain}</span>
           </div>
         )}
 

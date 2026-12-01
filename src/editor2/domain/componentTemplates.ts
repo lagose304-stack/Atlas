@@ -7,7 +7,6 @@ export type IconTemplate = Required<Pick<IconBlock['props'], 'name' | 'size' | '
 export type TableTemplate = Required<Pick<TableBlock['props'], 'accentColor' | 'striped' | 'compact' | 'bordered'>>;
 export type CalloutTone = NonNullable<CalloutBlock['props']['tone']>;
 export type ButtonTemplate = Required<Pick<ButtonBlock['props'], 'variant' | 'color'>> & Pick<ButtonBlock['props'], 'icon'>;
-export const WEEKLY_BUTTON_TEMPLATE = { variant: 'weekly', color: '#604587', icon: 'eye' } satisfies ButtonTemplate;
 export type DividerTemplate = Required<Pick<DividerBlock['props'], 'lineStyle' | 'color' | 'thickness' | 'widthPercent'>>;
 
 function photo({
@@ -172,7 +171,7 @@ export const COMPONENT_TEMPLATE_FAMILIES: {
     structure: structure('#604587', '#f5f0fc', '#cbb9e7', 14, 'pills', 'reveal'),
     photo: photo({ paper: '#f3eff9', matte: '#272139', edge: '#b8a6dc', radius: 12, aspect: '4/3',
       caption: 'center', padding: 8 }),
-    button: WEEKLY_BUTTON_TEMPLATE,
+    button: { variant: 'soft', color: '#604587', icon: 'eye' },
     divider: { lineStyle: 'dashed', color: '#765da1', thickness: 2, widthPercent: 80 },
     examCarousel: exams('#604587', '#f5f0fc', '#cbb9e7', 18),
     icon: { name: 'eye', size: 28, frame: 'circle', color: '#604587', bgColor: '#ece6fa' },

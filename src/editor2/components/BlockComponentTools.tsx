@@ -19,7 +19,6 @@ import InspectorDialog from './InspectorDialog';
 import MediaStyleFields from './MediaStyleFields';
 import TextColorPicker from './TextColorPicker';
 import ButtonDestinationPicker from './ButtonDestinationPicker';
-import { WEEKLY_BUTTON_TEMPLATE } from '../domain/componentTemplates';
 
 type AtlasTestSummary = {
   id: string;
@@ -39,10 +38,7 @@ function MediaStyleDialog({ media, onChange }: {
   );
 }
 
-export default function BlockComponentTools({ requestWeekly, onWeeklyRequestClose }: {
-  requestWeekly?: boolean;
-  onWeeklyRequestClose?: () => void;
-}) {
+export default function BlockComponentTools() {
   const { selectedItem, dispatch, getSelectorForId } = usePuck();
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -60,7 +56,7 @@ export default function BlockComponentTools({ requestWeekly, onWeeklyRequestClos
   }, [selectedId]);
 
   useEffect(() => {
-    if (selectedItem?.type !== 'button' || pageIndex) return;
+    if ((selectedItem?.type !== 'button' && selectedItem?.type !== 'topicLink') || pageIndex) return;
     let active = true;
     loadPageIndex()
       .then((res) => {
@@ -689,19 +685,24 @@ export default function BlockComponentTools({ requestWeekly, onWeeklyRequestClos
     );
   }
 
+  if (item.type === 'topicLink') {
+    return (
+      <div className="e2-component-tools" role="group" aria-label="Destino del tema o subtema">
+        <ButtonDestinationPicker index={pageIndex} href={item.props.href} topicsOnly
+          onSelect={href => updateProps({ href })} />
+      </div>
+    );
+  }
+
   if (item.type === 'button') {
     const currentHref = typeof item.props.href === 'string' ? item.props.href : '';
-    const weeklyOnly = requestWeekly || item.props.variant === 'weekly';
+    const topicsOnly = item.props.variant === 'weekly';
     const matchingTest = atlasTests.some((t) => `/evaluaciones/ejecutar/${t.id}` === currentHref) ? currentHref : '';
     return (
       <div className="e2-component-tools" role="group" aria-label="Enlace interno del Atlas">
-        <ButtonDestinationPicker index={pageIndex} href={currentHref} weeklyOnly={weeklyOnly}
-          openRequest={requestWeekly} onClose={onWeeklyRequestClose}
-          onSelect={href => updateProps({
-            href, newTab: false,
-            ...(requestWeekly ? WEEKLY_BUTTON_TEMPLATE : {}),
-          })} />
-        {!weeklyOnly && <label className="e2-layout-field__control">
+        <ButtonDestinationPicker index={pageIndex} href={currentHref} topicsOnly={topicsOnly}
+          onSelect={href => updateProps({ href, newTab: false })} />
+        {!topicsOnly && <label className="e2-layout-field__control">
           <span>Evaluación</span>
           <select
             aria-label="Elegir evaluación del Atlas"

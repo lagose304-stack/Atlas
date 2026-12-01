@@ -12,6 +12,10 @@ import { useEditor2Store } from '../store/editor2Store';
 import { readGridTracks } from './gridTracks';
 import { useGridGuides } from './useGridGuides';
 import { EDITABLE_FIELD, EDIT_TEXT_REQUEST, setInlineEditMode } from './inlineEditMode';
+import { SHAPE_TEMPLATES, type ShapeTemplate } from '../domain/shapeTemplates';
+import ShapePicker from './ShapePicker';
+
+const SHAPE_DRAWER = '[data-puck-drawer-item][data-testid="drawer-item:shape"]';
 
 type PlaceableBlock =
   | 'heading'
@@ -23,6 +27,8 @@ type PlaceableBlock =
   | 'callout'
   | 'divider'
   | 'button'
+  | 'topicLink'
+  | 'shape'
   | 'table'
   | 'carousel'
   | 'badge'
@@ -48,6 +54,8 @@ const COMPACT_SIZES: Record<PlaceableBlock, { span: number; rowSpan: number }> =
   callout: { span: 12, rowSpan: 3 },
   divider: { span: 12, rowSpan: 1 },
   button: { span: 6, rowSpan: 1 },
+  topicLink: { span: 12, rowSpan: 2 },
+  shape: { span: 12, rowSpan: 6 },
   table: { span: 12, rowSpan: 4 },
   carousel: { span: 10, rowSpan: 6 },
   badge: { span: 6, rowSpan: 1 },
@@ -67,6 +75,8 @@ function isPlaceableBlock(name: string | undefined): name is PlaceableBlock {
     name === 'callout' ||
     name === 'divider' ||
     name === 'button' ||
+    name === 'topicLink' ||
+    name === 'shape' ||
     name === 'table' ||
     name === 'carousel' ||
     name === 'badge' ||
@@ -165,6 +175,7 @@ function applyBoxToLayout(grid: HTMLElement, layout: LayoutIntent, box: GridBox)
   const next: SpanIntent = { ...intent, ...placement };
   if (key === 'base') {
     return {
+      ...layout,
       base: next,
       ...(layout.md ? { md: { ...layout.md, ...placement } } : {}),
       ...(layout.lg ? { lg: { ...layout.lg, ...placement } } : {}),
@@ -461,12 +472,13 @@ function appendStructureItem(
   });
 }
 
-function createPlaceableComponentData(leaf: PlaceableBlock): ComponentData {
+function createPlaceableComponentData(leaf: PlaceableBlock, shape?: ShapeTemplate): ComponentData {
   const compact = COMPACT_SIZES[leaf];
   return {
     type: leaf,
     props: {
       ...editor2PuckConfig.components[leaf].defaultProps,
+      ...(leaf === 'shape' && shape ? { shape } : {}),
       id: `${leaf}-${crypto.randomUUID()}`,
       layout: { base: { span: compact.span, rowSpan: compact.rowSpan } },
     },
@@ -534,7 +546,9 @@ function markSelectedBlock(shell: HTMLElement, id: string | null) {
   for (const block of shell.querySelectorAll<HTMLElement>('[data-e2-selected]')) {
     if (block.dataset.puckComponent !== id) block.removeAttribute('data-e2-selected');
   }
-  if (id) shell.querySelector(`.e2-slot-grid > [data-puck-component="${id}"]`)?.setAttribute('data-e2-selected', 'true');
+  const block = id ? shell.querySelector(`.e2-slot-grid > [data-puck-component="${id}"]`) : null;
+  block?.setAttribute('data-e2-selected', 'true');
+  return Boolean(block);
 }
 
 export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) {
@@ -543,13 +557,21 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
   const { selectedItem } = usePuck();
   const selectedId = typeof selectedItem?.props?.id === 'string' ? selectedItem.props.id : null;
   const [placing, setPlacing] = useState<PlaceableBlock | null>(null);
+  const [shapePickerOpen, setShapePickerOpen] = useState(false);
+  const pendingShape = useRef<ShapeTemplate>('rectangle');
   const placingRef = useRef<PlaceableBlock | null>(null);
   placingRef.current = placing;
 
   useEffect(() => {
     const shell = host.current?.closest<HTMLElement>('.e2-puck-shell');
     if (!shell) return;
-    markSelectedBlock(shell, selectedId);
+    if (markSelectedBlock(shell, selectedId) || !selectedId?.startsWith('shape-')) return;
+    // Puck can dispatch the selection before assigning the new shape its drag attributes.
+    const observer = new MutationObserver(() => {
+      if (markSelectedBlock(shell, selectedId)) observer.disconnect();
+    });
+    observer.observe(shell, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-puck-component'] });
+    return () => observer.disconnect();
   }, [host, selectedId]);
 
   useEffect(() => {
@@ -876,6 +898,11 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
       if (e.target.closest('.e2-text-color-control')) return;
 
       const drawer = e.target.closest('[data-puck-drawer-item]')?.getAttribute('data-testid')?.split(':')[1];
+      if (drawer === 'shape') {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        return;
+      }
       if (isPlaceableBlock(drawer)) {
         e.stopImmediatePropagation();
         e.preventDefault();
@@ -907,7 +934,7 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
       }
 
       if (placingRef.current) {
-        const item = createPlaceableComponentData(placingRef.current);
+        const item = createPlaceableComponentData(placingRef.current, pendingShape.current);
         const flowTarget = flowTargetAtPoint(e.clientX, e.clientY, item);
         if (flowTarget) {
           e.stopImmediatePropagation();
@@ -1245,6 +1272,7 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
               return rest;
             };
             nextLayout = {
+              ...nextLayout,
               base: clearVerticalAlign(nextLayout.base)!,
               ...(nextLayout.md ? { md: clearVerticalAlign(nextLayout.md) } : {}),
               ...(nextLayout.lg ? { lg: clearVerticalAlign(nextLayout.lg) } : {}),
@@ -1268,6 +1296,7 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
                 return rest;
               };
               nextLayout = {
+                ...nextLayout,
                 base: dropRowSpan(nextLayout.base)!,
                 ...(nextLayout.md ? { md: dropRowSpan(nextLayout.md) } : {}),
                 ...(nextLayout.lg ? { lg: dropRowSpan(nextLayout.lg) } : {}),
@@ -1434,6 +1463,15 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
           return;
         }
         if (!(e.target instanceof Element) || !shell?.contains(e.target)) return;
+        const shapeDrawer = e.target.closest<HTMLElement>(SHAPE_DRAWER);
+        if (shapeDrawer) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          shapeDrawer.focus({ preventScroll: true });
+          setPlacing(null);
+          setShapePickerOpen(true);
+          return;
+        }
         const editable = e.target.closest(EDITABLE_FIELD);
         if (editable && !textEdit?.focusScope.contains(editable)) {
           const textBlock = editable.closest<HTMLElement>('.e2-slot-grid > [data-puck-component]');
@@ -1445,6 +1483,11 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
           }
         }
         const layer = e.target.closest<HTMLElement>('.e2-slot-grid > [data-puck-component]');
+        if (layer?.dataset.e2Block === 'shape') {
+          e.stopImmediatePropagation();
+          selectBlock(layer, false, true);
+          return;
+        }
         if (!layer && e.target.closest('.e2-canvas-stage--editing') &&
           !e.target.closest('[data-puck-component], [data-puck-overlay], button, a, input, select, textarea')) {
           const api = getPuck();
@@ -1498,6 +1541,21 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
             active.tagName === 'TEXTAREA' ||
             active.tagName === 'SELECT');
         if (isTyping) return;
+        if ((e.key === 'Enter' || e.key === ' ') && active instanceof HTMLElement &&
+            shell.contains(active) && active.closest(SHAPE_DRAWER)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          setPlacing(null);
+          setShapePickerOpen(true);
+          return;
+        }
+        if (e.key === 'Enter' && active instanceof HTMLElement && shell.contains(active) &&
+            active.dataset.e2Block === 'shape' && active.dataset.puckComponent) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          selectBlock(active, false, true);
+          return;
+        }
         if ((e.key === 'Enter' || e.key === 'F2') && active instanceof HTMLElement && shell.contains(active) &&
             active.dataset.puckComponent && active.dataset.puckComponent === getPuck().selectedItem?.props.id &&
             startTextEditing(active)) {
@@ -1552,8 +1610,22 @@ export default function GridDrag({ host }: { host: RefObject<HTMLDivElement> }) 
     };
   }, [getPuck, host]);
 
+  if (shapePickerOpen) {
+    return (
+      <ShapePicker
+        onClose={() => setShapePickerOpen(false)}
+        onChoose={shape => {
+          pendingShape.current = shape;
+          setShapePickerOpen(false);
+          setPlacing('shape');
+        }}
+      />
+    );
+  }
   if (!placing) return null;
-  const label = editor2PuckConfig.components[placing]?.label ?? placing;
+  const label = placing === 'shape'
+    ? SHAPE_TEMPLATES[pendingShape.current].toLocaleLowerCase('es')
+    : editor2PuckConfig.components[placing]?.label ?? placing;
 
   return (
     <div className="e2-placing-banner" role="status" aria-live="polite">

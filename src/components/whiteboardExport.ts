@@ -1,3 +1,5 @@
+import { plateWatermark, watermarkPlacement } from './usePlateWatermark';
+
 export type ExportArea = 'view' | 'plate';
 export type ExportMatrix = { a: number; b: number; c: number; d: number; e: number; f: number };
 export type WhiteboardExportContext = { sources: string[]; temaNombre?: string; subtemaNombre?: string; plateId?: string | number | null; rotation: number };
@@ -144,20 +146,61 @@ export function drawExportLabels(ctx: CanvasRenderingContext2D, size: Size, meta
   ctx.fillStyle = '#ffffff'; ctx.font = `600 ${titleFont}px Georgia, serif`;
   ctx.fillText(subtheme, margin + padding, titleY);
 
-  const brandFont = 17 * unit, domainFont = 12 * unit;
-  const domain = 'https://atlas-histolab.pages.dev';
-  ctx.font = `500 ${domainFont}px monospace`;
-  const domainWidth = ctx.measureText(domain).width;
-  ctx.font = `700 ${brandFont}px Arial, sans-serif`;
-  const brandWidth = Math.max(ctx.measureText('Atlas Histolab').width, domainWidth);
-  const badgeWidth = brandWidth + 70 * unit, badgeHeight = 58 * unit;
-  const bx = size.width - margin - badgeWidth, by = size.height - margin - badgeHeight;
-  panel(bx, by, badgeWidth, badgeHeight, 29 * unit, 'rgba(40, 34, 73, 0.94)');
-  ctx.fillStyle = '#c4a0f1'; ctx.beginPath(); ctx.roundRect(bx + 13 * unit, by + 15 * unit, 28 * unit, 28 * unit, 8 * unit); ctx.fill();
-  ctx.strokeStyle = '#282249'; ctx.lineWidth = 2.4 * unit; ctx.beginPath(); ctx.arc(bx + 27 * unit, by + 29 * unit, 7 * unit, 0, Math.PI * 2); ctx.stroke();
-  ctx.fillStyle = '#282249'; ctx.beginPath(); ctx.arc(bx + 27 * unit, by + 29 * unit, 2.2 * unit, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#ffffff'; ctx.font = `700 ${brandFont}px Arial, sans-serif`; ctx.fillText('Atlas Histolab', bx + 55 * unit, by + 12 * unit);
-  ctx.fillStyle = '#d2c9e4'; ctx.font = `500 ${domainFont}px monospace`; ctx.fillText(domain, bx + 55 * unit, by + 33 * unit);
+  ctx.restore();
+}
+
+function drawExportWatermark(ctx: CanvasRenderingContext2D, frame: Size, plate: Size, matrix: ExportMatrix, icon: HTMLImageElement | null) {
+  const { a, b, c, d, e, f } = matrix;
+  const xs = [e, e + a * plate.width, e + c * plate.height, e + a * plate.width + c * plate.height];
+  const ys = [f, f + b * plate.width, f + d * plate.height, f + b * plate.width + d * plate.height];
+  const bounds = { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
+  const em = Math.min(frame.width / 800, frame.height / 600) * 14;
+  const nameFont = `650 ${em}px Montserrat, 'Segoe UI', sans-serif`;
+  const domainFont = `450 ${em * .7}px Montserrat, 'Segoe UI', sans-serif`;
+  ctx.save();
+  ctx.font = nameFont;
+  const nameWidth = ctx.measureText(plateWatermark.name).width;
+  ctx.font = domainFont;
+  const domainWidth = ctx.measureText(plateWatermark.domain).width;
+  const paddingX = .95 * em, paddingY = .7 * em;
+  const iconSize = 2.15 * em;
+  const dividerX = paddingX + iconSize + .7 * em;
+  const textX = icon ? dividerX + .75 * em : paddingX;
+  const width = textX + Math.max(nameWidth, domainWidth) + paddingX + .65 * em;
+  const height = paddingY * 2 + 2.3 * em;
+  const placement = watermarkPlacement(bounds, frame, { width, height }, em);
+  if (placement) {
+    ctx.translate(placement.left, placement.top);
+    ctx.scale(placement.scale, placement.scale);
+    const background = ctx.createLinearGradient(0, 0, width, height);
+    background.addColorStop(0, 'rgba(18, 42, 53, .42)');
+    background.addColorStop(1, 'rgba(18, 32, 45, .28)');
+    ctx.beginPath();
+    ctx.roundRect(0, 0, width, height, .85 * em);
+    ctx.fillStyle = background;
+    ctx.fill();
+    ctx.lineWidth = em / 14;
+    ctx.strokeStyle = 'rgba(255, 255, 255, .18)';
+    ctx.stroke();
+    if (icon) {
+      ctx.globalAlpha = .6;
+      ctx.drawImage(icon, paddingX, (height - iconSize) / 2, iconSize, iconSize);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(255, 255, 255, .2)';
+      ctx.fillRect(dividerX, (height - iconSize) / 2, ctx.lineWidth, iconSize);
+    }
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.shadowColor = 'rgba(0, 0, 0, .2)';
+    ctx.shadowBlur = em / 7;
+    ctx.shadowOffsetY = em / 14;
+    ctx.font = nameFont;
+    ctx.fillStyle = 'rgba(255, 255, 255, .85)';
+    ctx.fillText(plateWatermark.name, textX, paddingY);
+    ctx.font = domainFont;
+    ctx.fillStyle = 'rgba(255, 255, 255, .65)';
+    ctx.fillText(plateWatermark.domain, textX, paddingY + 1.43 * em);
+  }
   ctx.restore();
 }
 
@@ -183,7 +226,10 @@ export async function createWhiteboardPNG(options: {
     ctx.drawImage(image, 0, 0);
   } finally { URL.revokeObjectURL(svgURL); }
   signal.throwIfAborted();
-  drawExportLabels(ctx, { width: canvas.width, height: canvas.height }, metadata);
+  const icon = await loadImage(plateWatermark.icon, signal).catch(() => null);
+  signal.throwIfAborted();
+  drawExportLabels(ctx, picture, metadata);
+  drawExportWatermark(ctx, picture, logical, picture.matrix, icon);
   const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(result => result ? resolve(result) : reject(new Error('No se pudo generar el archivo PNG.')), 'image/png'));
   canvas.width = 0; canvas.height = 0;
   signal.throwIfAborted();

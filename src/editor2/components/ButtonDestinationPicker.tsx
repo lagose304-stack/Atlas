@@ -12,13 +12,11 @@ function DestinationGroup({ label, open, children }: { label: string; open?: boo
   );
 }
 
-export default function ButtonDestinationPicker({ index, href, onSelect, weeklyOnly, openRequest, onClose }: {
+export default function ButtonDestinationPicker({ index, href, onSelect, topicsOnly }: {
   index: PageIndexLoadResult | null;
   href: string;
   onSelect: (href: string) => void;
-  weeklyOnly?: boolean;
-  openRequest?: boolean;
-  onClose?: () => void;
+  topicsOnly?: boolean;
 }) {
   const { topics, subtopicsByTopic, otherPages, ungrouped } = useMemo(() => {
     const pages = index?.pages ?? [];
@@ -56,8 +54,7 @@ export default function ButtonDestinationPicker({ index, href, onSelect, weeklyO
   }
 
   return (
-    <InspectorDialog label="Elegir destino en Atlas" icon={<Link2 size={14} aria-hidden="true" />}
-      openRequest={openRequest} onClose={onClose}>
+    <InspectorDialog label="Elegir destino en Atlas" icon={<Link2 size={14} aria-hidden="true" />}>
       <div className="e2-destination-picker">
         {selected && <p className="e2-destination-hint">Destino actual · {selected.title}</p>}
         {!index ? <p className="e2-destination-hint" role="status">Cargando el temario…</p> : (
@@ -78,7 +75,7 @@ export default function ButtonDestinationPicker({ index, href, onSelect, weeklyO
               })}
               {subtopicsByTopic.size > 0 && ungrouped.length > 0 && links(ungrouped)}
             </DestinationGroup>
-            {!weeklyOnly && <DestinationGroup label="Otras páginas">
+            {!topicsOnly && <DestinationGroup label="Otras páginas">
               {links(otherPages)}
             </DestinationGroup>}
           </>

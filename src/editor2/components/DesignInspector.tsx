@@ -9,7 +9,10 @@ import {
   Palette,
   RotateCcw,
 } from 'lucide-react';
-import type { BlockStyle, Gap, LayoutIntent, SpanIntent } from '../domain/schema';
+import {
+  shapeEdgeAccentSchema, shapeFinishSchema, shapeFinishSettingsSchema, shapeTemplateSchema,
+  type BlockStyle, type Gap, type LayoutIntent, type SpanIntent,
+} from '../domain/schema';
 import {
   type BackgroundStyle,
   type BorderStyle,
@@ -37,6 +40,13 @@ import BadgeFace, { type BadgeAppearance } from './BadgeFace';
 import BlockTemplateGallery from './BlockTemplateGallery';
 import ContentDesignSettings from './ContentDesignSettings';
 import ContentTemplateGallery from './ContentTemplateGallery';
+import TextColorPicker from './TextColorPicker';
+import ShapeFace from './ShapeFace';
+import ShapeDecorationSettings from './ShapeDecorationSettings';
+import {
+  DEFAULT_SHAPE_ACCENT, DEFAULT_SHAPE_FILL, SHAPE_FINISHES, SHAPE_FINISH_CONTROLS, SHAPE_FINISH_IDS,
+  SHAPE_TEMPLATES, SHAPE_TEMPLATE_IDS, shapeFinishValue,
+} from '../domain/shapeTemplates';
 
 const QUICK_SWATCHES = [
   { label: 'Blanco', color: '#ffffff' },
@@ -81,11 +91,9 @@ function isTypingTarget(target: EventTarget | null): boolean {
 export default function DesignInspector({
   editScreen,
   onEditScreenChange,
-  onRequestWeeklyButton,
 }: {
   editScreen?: ScreenSize;
   onEditScreenChange?: (screen?: ScreenSize) => void;
-  onRequestWeeklyButton?: () => void;
 }) {
   const canvasScreen = useContext(CanvasScreen);
   const screen = editScreen ?? canvasScreen;
@@ -170,6 +178,83 @@ export default function DesignInspector({
 
   if (!item) return null;
 
+  if (item.type === 'shape') {
+    const shape = shapeTemplateSchema.safeParse(item.props.shape).data ?? 'rectangle';
+    const finish = shapeFinishSchema.safeParse(item.props.finish).data ?? 'plain';
+    const settings = shapeFinishSettingsSchema.safeParse(item.props.finishSettings).data ?? {};
+    const activeSettings = settings[finish];
+    const controls = finish === 'outline' && style.border ? [] : SHAPE_FINISH_CONTROLS[finish];
+    const edgeAccent = shapeEdgeAccentSchema.safeParse(item.props.edgeAccent).data;
+    const initialBorder: BorderStyle | undefined = finish === 'outline' ? {
+      style: 'solid', width: shapeFinishValue(SHAPE_FINISH_CONTROLS.outline[0], activeSettings),
+      color: item.props.accentColor ?? DEFAULT_SHAPE_ACCENT,
+    } : undefined;
+    const opacity = Math.round((style.opacity ?? 1) * 100);
+    return (
+      <div className="e2-design-bar" role="group" aria-label="Diseño de la forma">
+        <BlockTemplateGallery label="Acabados de la forma" variant="shape"
+          templates={SHAPE_FINISH_IDS.map(option => ({
+            label: SHAPE_FINISHES[option],
+            sample: <ShapeFace shape={shape} finish={option} finishSettings={settings} accentColor={item.props.accentColor}
+              edgeAccent={edgeAccent} style={style} />,
+            active: finish === option,
+            onSelect: () => commitStyle(style, { finish: option }),
+          }))} />
+        <label className="e2-layout-field__control">
+          <span>Silueta</span>
+          <select value={shape} onChange={event => commitStyle(style, { shape: event.target.value })}>
+            {SHAPE_TEMPLATE_IDS.map(option => <option key={option} value={option}>{SHAPE_TEMPLATES[option]}</option>)}
+          </select>
+        </label>
+        <TextColorPicker label="Color de relleno" fallback={DEFAULT_SHAPE_FILL.color}
+          value={style.background?.type === 'solid' ? style.background.color : undefined}
+          onChange={color => patchStyle({ background: { type: 'solid', color } })}
+          onReset={() => patchStyle({ background: undefined })} resetLabel="Color inicial" />
+        {finish !== 'plain' && !(finish === 'outline' && style.border) && (
+          <TextColorPicker label="Color del acabado" fallback={DEFAULT_SHAPE_ACCENT} value={item.props.accentColor}
+            onChange={accentColor => commitStyle(style, { accentColor })}
+            onReset={() => commitStyle(style, { accentColor: undefined })} resetLabel="Color inicial" />
+        )}
+        <label className="e2-design-slider">
+          <span>Opacidad: {opacity}%</span>
+          <input type="range" min={10} max={100} step={5} value={opacity} aria-label="Opacidad de la forma"
+            onChange={event => patchStyle({ opacity: Number(event.target.value) / 100 })} />
+        </label>
+        <ShapeDecorationSettings shape={shape} style={style} edgeAccent={edgeAccent} initialBorder={initialBorder}
+          onStyleChange={patchStyle} onEdgeChange={edgeAccent => commitStyle(style, { edgeAccent })} />
+        {controls.length > 0 && (
+          <fieldset className="e2-shape-finish-controls">
+            <legend>{SHAPE_FINISHES[finish]}</legend>
+            {controls.map(control => {
+              const value = shapeFinishValue(control, activeSettings);
+              return (
+                <label className="e2-design-slider" key={control.key}>
+                  <span className="e2-shape-finish-controls__label">
+                    <span>{control.label}</span>
+                    <span>{value}{control.unit === 'deg' ? '°' : ` ${control.unit}`}</span>
+                  </span>
+                  <input type="range" min={control.min} max={control.max} value={value} aria-label={control.label}
+                    onChange={event => commitStyle(style, {
+                      finishSettings: { ...settings, [finish]: { ...activeSettings, [control.key]: Number(event.target.value) } },
+                    })} />
+                </label>
+              );
+            })}
+            {activeSettings && (
+              <button type="button" className="e2-button e2-button--quiet" onClick={() => {
+                const remaining = { ...settings };
+                delete remaining[finish];
+                commitStyle(style, { finishSettings: Object.keys(remaining).length ? remaining : undefined });
+              }}>
+                Restablecer
+              </button>
+            )}
+          </fieldset>
+        )}
+      </div>
+    );
+  }
+
   const parent = getParentById(item.props.id);
   const parentDirection = responsiveValues(parent?.props.style as BlockStyle | undefined, canvasScreen).direction;
   const flow = style.flow;
@@ -183,7 +268,7 @@ export default function DesignInspector({
     item.type === 'image' || item.type === 'carousel' || item.type === 'compare' ||
     item.type === 'gif' || item.type === 'video' ? item.type : undefined;
   const structureType = item.type === 'box' || item.type === 'tabs' || item.type === 'accordion' ? item.type : undefined;
-  const templateType = contentType ?? structureType;
+  const templateType = item.type === 'topicLink' ? item.type : contentType ?? structureType;
   const hasDefaultSurface = contentType === 'callout' || contentType === 'examCarousel';
   const showBorderFirst = isTextBlock || hasDefaultSurface;
 
@@ -258,8 +343,7 @@ export default function DesignInspector({
   return (
     <div className="e2-design-bar" role="group" aria-label="Herramientas de diseño del bloque">
       {templateType && <ContentTemplateGallery type={templateType} properties={item.props} style={style} onApply={commitStyle}
-        pageTextColor={pageTheme?.palette.text}
-        onRequestWeeklyButton={onRequestWeeklyButton} />}
+        pageTextColor={pageTheme?.palette.text} />}
       {badgeAppearance && (
         <BlockTemplateGallery label="Plantillas de insignia" variant="badge"
           templates={COMPONENT_TEMPLATE_FAMILIES.map(({ label, badge }) => ({

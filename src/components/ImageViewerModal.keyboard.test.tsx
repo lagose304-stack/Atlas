@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ImageViewerModal from './ImageViewerModal';
 
@@ -13,6 +14,19 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('ImageViewerModal: no captura la escritura del editor superpuesto', () => {
+  it('enlaza la placa visible y actualiza el enlace al cambiar de placa', () => {
+    const viewer = (placaId: number, isPublished = true) => (
+      <MemoryRouter>
+        <ImageViewerModal allowComparison placaId={placaId} isPublished={isPublished} src="https://pub-isolated.r2.dev/placa.webp" onClose={() => {}} hasInteractiveMapHint={false} />
+      </MemoryRouter>
+    );
+    const { rerender } = render(viewer(1));
+    expect(screen.getByRole('link', { name: 'Comparar' })).toHaveAttribute('href', '/herramientas/comparador?origen=visor&placaA=1&modo=2');
+    rerender(viewer(2));
+    expect(screen.getByRole('link', { name: 'Comparar' })).toHaveAttribute('href', '/herramientas/comparador?origen=visor&placaA=2&modo=2');
+    rerender(viewer(2, false));
+    expect(screen.queryByRole('link', { name: 'Comparar' })).not.toBeInTheDocument();
+  });
   it('ofrece la pizarra a la izquierda y conserva los controles de visualización al abrirla', () => {
     const { rerender } = render(<ImageViewerModal placaId={1} src="https://pub-isolated.r2.dev/placa.webp" onClose={() => {}} hasInteractiveMapHint={false} />);
     // jsdom no calcula layout: la marca solo es visible cuando hay área de imagen.

@@ -151,6 +151,18 @@ describe('Versus de placas', () => {
     await waitFor(() => expect(screen.getByTestId('plate-D')).toHaveTextContent('Tejido conservado'));
   });
 
+  it('abre la placa del visor en A sin reutilizar la ranura B guardada', async () => {
+    sessionStorage.setItem('atlas_route_state:/herramientas/comparador', JSON.stringify({
+      searchParams: { placaA: '8', placaB: '9', modo: '4' },
+    }));
+    window.history.replaceState({}, '', '/herramientas/comparador?origen=visor&placaA=17&modo=2');
+    mocks.fetch.mockResolvedValue({ data: [{ id: 17, subtemas: { nombre: 'Epitelio' } }], error: null });
+    render(<ComparadorPlacas />);
+    await waitFor(() => expect(screen.getByTestId('plate-A')).toHaveTextContent('Epitelio'));
+    expect(mocks.fetch).toHaveBeenCalledWith('id', [17]);
+    expect(screen.getByTestId('plate-B')).toHaveTextContent('Vacía');
+  });
+
   it('mantiene los enlaces antiguos de dos placas y cierra el menú con Escape', async () => {
     window.history.replaceState({}, '', '/herramientas/comparador?placaA=1&placaB=2');
     render(<ComparadorPlacas />);

@@ -9,11 +9,12 @@ type TemplateCard = {
   onSelect: () => void;
 };
 
-export default function BlockTemplateGallery({ label, variant, templates }: {
+export default function BlockTemplateGallery({ label, variant, templates, controls }: {
   label: string;
-  variant: 'heading' | 'paragraph' | 'badge' | 'icon' | 'callout' | 'table' | 'button' | 'divider' | 'examCarousel' |
+  variant: 'heading' | 'paragraph' | 'badge' | 'icon' | 'callout' | 'table' | 'button' | 'topicLink' | 'shape' | 'divider' | 'examCarousel' |
     'image' | 'carousel' | 'compare' | 'gif' | 'video' | 'box' | 'tabs' | 'accordion';
   templates: TemplateCard[];
+  controls?: ReactNode;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const [canGoBack, setCanGoBack] = useState(false);
@@ -44,6 +45,7 @@ export default function BlockTemplateGallery({ label, variant, templates }: {
     <div className="e2-text-templates" data-variant={variant} role="group" aria-label={label}>
       <div className="e2-text-templates__header">
         <span className="e2-text-templates__title" aria-hidden="true">{label}</span>
+        {controls}
         {(canGoBack || canGoForward) && (
           <div className="e2-text-templates__nav">
             <button type="button" className="e2-button e2-button--quiet e2-settings__icon-button"

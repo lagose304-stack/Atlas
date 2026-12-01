@@ -1,6 +1,8 @@
 import { annotationQuestion, eligibleAnnotationPlates, generateAnnotationMatch, type IdentificationAnnotation } from '../utils/identificationAnnotations';
 import IdentificationRoundImage from '../components/IdentificationRoundImage';
+import { isTopicPracticeDisabled } from '../utils/identificationPractice';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
   Check,
@@ -29,6 +31,7 @@ import { useAuth } from '../contexts/AuthContext';
 import {
   fetchSiteMaintenanceStatus,
   subscribeSiteMaintenanceStatus,
+  isFeatureDisabled,
   isParcialDisabled,
   isTemaDisabled,
   canBypassMaintenance,
@@ -61,6 +64,7 @@ interface GameOption {
 }
 
 type ParcialKey = 'primer' | 'segundo' | 'tercer';
+type PracticeScope = 'parcial' | 'tema' | 'senalados' | 'senalados-parcial';
 
 const MAX_QUESTIONS_PER_MATCH = 30;
 const TOTAL_ROUND_SECONDS = 15.0;
@@ -274,13 +278,23 @@ function getArcadeRank(correct: number, total: number, remainingLives: number) {
   return { rank: 'C', label: 'En Entrenamiento', className: 'rank-c' };
 }
 
-const DesafioIdentificacion: React.FC = () => {
-  const goBack = useSmartBackNavigation('/herramientas');
-  const { user, isAuthenticated } = useAuth();
+const IdentificationGame: React.FC<{
+  initialParcial: ParcialKey;
+  initialScope: PracticeScope;
+  initialTema: string;
+  fromEvaluations: boolean;
+}> = ({ initialParcial, initialScope, initialTema, fromEvaluations }) => {
+  const backLabel = 'Evaluaciones';
+  const goBack = useSmartBackNavigation(`/evaluaciones?parcial=${initialParcial}`);
+  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const canBypass = canBypassMaintenance(user, isAuthenticated);
+  const startsDirectly = fromEvaluations && (
+    initialScope === 'parcial' || initialScope === 'senalados-parcial' || Boolean(initialTema)
+  );
 
   // Estado de mantenimiento
   const [maintenanceStatus, setMaintenanceStatus] = useState<SiteMaintenanceStatus | null>(null);
+  const [maintenanceFailed, setMaintenanceFailed] = useState(false);
 
   // Estado de sonido FX y Música de fondo BGM
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
@@ -302,16 +316,21 @@ const DesafioIdentificacion: React.FC = () => {
   });
 
   // Estado general
-  const [gameState, setGameState] = useState<'lobby' | 'preparing' | 'countdown' | 'playing' | 'gameover'>('lobby');
+  const [gameState, setGameState] = useState<'lobby' | 'launching' | 'preparing' | 'countdown' | 'playing' | 'gameover'>(
+    startsDirectly ? 'launching' : 'lobby',
+  );
   const [countdownVal, setCountdownVal] = useState<number>(5);
   const [isVictory, setIsVictory] = useState<boolean>(false);
-  const [selectedParcial, setSelectedParcial] = useState<ParcialKey>('primer');
-  const [practiceScope, setPracticeScope] = useState<'parcial' | 'tema' | 'senalados'>('parcial');
-  const [selectedTema, setSelectedTema] = useState('');
+  const [selectedParcial, setSelectedParcial] = useState(initialParcial);
+  const [practiceScope, setPracticeScope] = useState(initialScope);
+  const requiresTopic = practiceScope === 'tema' || practiceScope === 'senalados';
+  const isAnnotationMode = practiceScope === 'senalados' || practiceScope === 'senalados-parcial';
+  const [selectedTema, setSelectedTema] = useState(initialTema);
   const roundTokenRef = useRef(0);
   const startedRoundRef = useRef<number | null>(null);
   const [roundToken, setRoundToken] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [catalogFailed, setCatalogFailed] = useState(false);
   const [allPlates, setAllPlates] = useState<PlacaGameItem[]>([]);
 
   // Estado de la partida activa
@@ -346,6 +365,8 @@ const DesafioIdentificacion: React.FC = () => {
   const unidentifiedCountRef = useRef<number>(0);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const startRequestRef = useRef(0);
+  const directStartRequestedRef = useRef(false);
   const nextRoundTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const healTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const floatingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -596,9 +617,18 @@ const DesafioIdentificacion: React.FC = () => {
 
   // 1. Cargar estado de mantenimiento y suscripción en tiempo real
   useEffect(() => {
-    void fetchSiteMaintenanceStatus().then(setMaintenanceStatus);
-    const unsubscribe = subscribeSiteMaintenanceStatus(setMaintenanceStatus);
-    return () => unsubscribe();
+    let active = true;
+    const updateStatus = (status: SiteMaintenanceStatus) => {
+      if (active) setMaintenanceStatus(status);
+    };
+    void fetchSiteMaintenanceStatus().then(updateStatus, () => {
+      if (active) setMaintenanceFailed(true);
+    });
+    const unsubscribe = subscribeSiteMaintenanceStatus(updateStatus);
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   // 2. Cargar todas las placas del catálogo con sus relaciones
@@ -632,7 +662,8 @@ const DesafioIdentificacion: React.FC = () => {
           `)
           .eq('is_published', true);
 
-        if (!error && data && isMounted) {
+        if (error) throw error;
+        if (data && isMounted) {
           const formatted: PlacaGameItem[] = [];
           for (const row of data as any[]) {
             const subtema = Array.isArray(row.subtemas) ? row.subtemas[0] : row.subtemas;
@@ -661,6 +692,7 @@ const DesafioIdentificacion: React.FC = () => {
           formatted.slice(0, 8).forEach((p) => preloadImage(p.photo_url));
         }
       } catch (err) {
+        if (isMounted) setCatalogFailed(true);
         console.warn('Error al cargar placas para el desafío:', err);
       } finally {
         if (isMounted) setLoading(false);
@@ -710,7 +742,12 @@ const DesafioIdentificacion: React.FC = () => {
     });
   }, [allPlates, canBypass, maintenanceStatus]);
 
-  const practicePlates = useMemo(() => practiceScope === 'senalados' ? eligibleAnnotationPlates(activeCatalogPlates) : activeCatalogPlates, [practiceScope, activeCatalogPlates]);
+  const practicePlates = useMemo(() => {
+    const candidates = requiresTopic || isAnnotationMode
+      ? activeCatalogPlates.filter(plate => !isTopicPracticeDisabled(plate.tema_nombre))
+      : activeCatalogPlates;
+    return isAnnotationMode ? eligibleAnnotationPlates(candidates) : candidates;
+  }, [requiresTopic, isAnnotationMode, activeCatalogPlates]);
   const parcialPlates = useMemo(() => practicePlates.filter(p => p.parcial === selectedParcial), [practicePlates, selectedParcial]);
   const availableTemas = useMemo(() => {
     const temas = new Map<number, { id: number; name: string; count: number; order: number | null }>();
@@ -722,18 +759,25 @@ const DesafioIdentificacion: React.FC = () => {
     return [...temas.values()].sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity));
   }, [parcialPlates]);
 
+  const linkedSelection = Boolean(initialTema && selectedTema === initialTema && selectedParcial === initialParcial && practiceScope === initialScope);
+  const selectedTopic = availableTemas.find(tema => String(tema.id) === selectedTema);
+  const linkedTopicUnavailable = !loading && linkedSelection && !selectedTopic;
+  const linkedTopicDisabled = linkedTopicUnavailable && allPlates.some(plate =>
+    String(plate.tema_id) === selectedTema && plate.parcial === selectedParcial && isTopicPracticeDisabled(plate.tema_nombre),
+  );
+
   useEffect(() => {
-    if (!availableTemas.some(tema => String(tema.id) === selectedTema)) setSelectedTema('');
-  }, [availableTemas, selectedTema]);
+    if (!loading && !linkedSelection && !selectedTopic) setSelectedTema('');
+  }, [loading, linkedSelection, selectedTopic]);
 
   const availableMatchPlates = useMemo(() => {
-    if (practiceScope === 'parcial') return parcialPlates;
+    if (!requiresTopic) return parcialPlates;
     return parcialPlates.filter(plate => String(plate.tema_id) === selectedTema);
-  }, [parcialPlates, practiceScope, selectedTema]);
+  }, [parcialPlates, requiresTopic, selectedTema]);
   // Total de preguntas de la partida (máximo 30)
   const totalQuestionsInGame = useMemo(() => {
-    return practiceScope === 'senalados' ? generateAnnotationMatch(availableMatchPlates, activeCatalogPlates).length : Math.min(MAX_QUESTIONS_PER_MATCH, availableMatchPlates.length);
-  }, [practiceScope, activeCatalogPlates, availableMatchPlates]);
+    return isAnnotationMode ? generateAnnotationMatch(availableMatchPlates, activeCatalogPlates).length : Math.min(MAX_QUESTIONS_PER_MATCH, availableMatchPlates.length);
+  }, [isAnnotationMode, activeCatalogPlates, availableMatchPlates]);
 
   // Conteo de placas por parcial
   const countsByParcial = useMemo(() => {
@@ -755,9 +799,25 @@ const DesafioIdentificacion: React.FC = () => {
     [canBypass, maintenanceStatus]
   );
 
+  const canResolveDirectStart = !loading && !authLoading && (maintenanceStatus !== null || maintenanceFailed);
+  let directStartError = '';
+  if (gameState === 'launching' && canResolveDirectStart) {
+    if (catalogFailed || !maintenanceStatus) {
+      directStartError = 'No se pudo preparar la prueba. Inténtalo de nuevo en unos momentos.';
+    } else if (!canBypass && (checkParcialDisabled(selectedParcial) || isFeatureDisabled('evaluations', maintenanceStatus.disabledFeatures))) {
+      directStartError = 'La prueba está temporalmente deshabilitada.';
+    } else if (linkedTopicDisabled) {
+      directStartError = 'Este modo está deshabilitado para el tema seleccionado.';
+    } else if (availableMatchPlates.length === 0) {
+      const selection = requiresTopic ? 'Este tema' : 'Este parcial';
+      const material = isAnnotationMode ? 'señalados disponibles' : 'placas disponibles';
+      directStartError = `${selection} no tiene ${material} para practicar.`;
+    }
+  }
+
   // Si el parcial seleccionado actualmente queda deshabilitado, cambiar automáticamente
   useEffect(() => {
-    if (checkParcialDisabled(selectedParcial)) {
+    if (gameState === 'lobby' && checkParcialDisabled(selectedParcial)) {
       const firstAvailable: ParcialKey | undefined = (['primer', 'segundo', 'tercer'] as ParcialKey[]).find(
         (key) => !checkParcialDisabled(key)
       );
@@ -765,7 +825,7 @@ const DesafioIdentificacion: React.FC = () => {
         setSelectedParcial(firstAvailable);
       }
     }
-  }, [selectedParcial, checkParcialDisabled]);
+  }, [gameState, selectedParcial, checkParcialDisabled]);
 
   // Función para generar 4 opciones inteligentes
   const generateOptionsForPlate = useCallback(
@@ -835,6 +895,7 @@ const DesafioIdentificacion: React.FC = () => {
   // Iniciar partida con preparación previa y cuenta regresiva 5-4-3-2-1-¡YA! (máx 30 placas)
   const handleStartGame = async () => {
     if (availableMatchPlates.length === 0) return;
+    const request = ++startRequestRef.current;
 
     if (countdownIntervalRef.current) {
       clearInterval(countdownIntervalRef.current);
@@ -854,7 +915,7 @@ const DesafioIdentificacion: React.FC = () => {
     const seenInSession = new Set(sessionHistory);
     const unseenPlates = availableMatchPlates.filter((plate) => !seenInSession.has(plate.id));
     const matchSize = Math.min(MAX_QUESTIONS_PER_MATCH, availableMatchPlates.length);
-    const candidatePlates = practiceScope !== 'parcial' && availableMatchPlates.length <= MAX_QUESTIONS_PER_MATCH
+    const candidatePlates = requiresTopic && availableMatchPlates.length <= MAX_QUESTIONS_PER_MATCH
       ? availableMatchPlates
       : unseenPlates.length >= matchSize
       ? unseenPlates
@@ -864,7 +925,7 @@ const DesafioIdentificacion: React.FC = () => {
             .map((id) => availableMatchPlates.find((plate) => plate.id === id))
             .filter((plate): plate is PlacaGameItem => Boolean(plate)),
         ];
-    const diversePlates = practiceScope === 'senalados' ? generateAnnotationMatch(availableMatchPlates, activeCatalogPlates) : generateDiverseMatchPlates(candidatePlates, matchSize);
+    const diversePlates = isAnnotationMode ? generateAnnotationMatch(availableMatchPlates, activeCatalogPlates) : generateDiverseMatchPlates(candidatePlates, matchSize);
 
     setGamePlates(diversePlates);
     setCurrentIndex(0);
@@ -888,6 +949,7 @@ const DesafioIdentificacion: React.FC = () => {
       Promise.all(firstPlatesToLoad),
       new Promise<void>((resolve) => setTimeout(resolve, 1000)),
     ]);
+    if (request !== startRequestRef.current) return;
 
     // Pre-cargar en segundo plano las siguientes
     diversePlates.slice(3, 10).forEach((p) => preloadImage(p.photo_url));
@@ -917,6 +979,12 @@ const DesafioIdentificacion: React.FC = () => {
     }, 1000);
   };
 
+  useEffect(() => {
+    if (gameState !== 'launching' || !canResolveDirectStart || directStartError || directStartRequestedRef.current) return;
+    directStartRequestedRef.current = true;
+    void handleStartGame();
+  }, [gameState, canResolveDirectStart, directStartError, handleStartGame]);
+
   // Configurar una nueva ronda
   const setupRound = (index: number, platesList: PlacaGameItem[]) => {
     if (index >= platesList.length) {
@@ -925,8 +993,8 @@ const DesafioIdentificacion: React.FC = () => {
     }
 
     const currentPlate = platesList[index];
-    const question = practiceScope === 'senalados' ? annotationQuestion(currentPlate, activeCatalogPlates, currentPlate.challengeAnnotation) : null;
-    if (practiceScope === 'senalados' && !question) {
+    const question = isAnnotationMode ? annotationQuestion(currentPlate, activeCatalogPlates, currentPlate.challengeAnnotation) : null;
+    if (isAnnotationMode && !question) {
       setCurrentIndex(index + 1);
       setupRound(index + 1, platesList);
       return;
@@ -1127,7 +1195,7 @@ const DesafioIdentificacion: React.FC = () => {
         }
 
         // Si ya seleccionó 3 respuestas incorrectas, solo queda la correcta -> Placa no identificada
-        if (nextIncorrect.size >= (practiceScope === 'senalados' ? options.filter(item => !item.isCorrect).length : 3)) {
+        if (nextIncorrect.size >= (isAnnotationMode ? options.filter(item => !item.isCorrect).length : 3)) {
           handlePlateNotIdentified('three_mistakes');
         }
 
@@ -1158,6 +1226,7 @@ const DesafioIdentificacion: React.FC = () => {
   // Limpieza al desmontar
   useEffect(() => {
     return () => {
+      startRequestRef.current += 1;
       if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
       if (timerRef.current) clearInterval(timerRef.current);
       if (nextRoundTimeoutRef.current) clearTimeout(nextRoundTimeoutRef.current);
@@ -1190,16 +1259,16 @@ const DesafioIdentificacion: React.FC = () => {
       <div className="desafio-content-wrapper">
         {/* Barra superior de navegación y HUD */}
         <header className="desafio-top-bar">
-          <button onClick={goBack} className="desafio-back-btn" title="Volver a Herramientas">
+          <button onClick={goBack} className="desafio-back-btn" title={`Volver a ${backLabel}`}>
             <ArrowLeft size={18} />
-            <span>Herramientas</span>
+            <span>{backLabel}</span>
           </button>
 
           {gameState === 'playing' ? (
             <div className="desafio-hud">
               {/* Progreso Placa X / 30 */}
               <div className="desafio-progress-pill">
-                <span>{practiceScope === 'senalados' ? 'Pregunta' : 'Placa'}</span>
+                <span>{isAnnotationMode ? 'Pregunta' : 'Placa'}</span>
                 <strong>
                   {currentIndex + 1}/{gamePlates.length}
                 </strong>
@@ -1318,7 +1387,7 @@ const DesafioIdentificacion: React.FC = () => {
               <div className="desafio-rule-pill">
                 <ShieldAlert size={14} color="#15803d" />
                 <span>
-                  <strong>2 Oportunidades:</strong> {practiceScope === 'senalados' ? 'Tiempo agotado / todas las opciones incorrectas' : 'Tiempo agotado / 3 fallos'}
+                  <strong>2 Oportunidades:</strong> {isAnnotationMode ? 'Tiempo agotado / todas las opciones incorrectas' : 'Tiempo agotado / 3 fallos'}
                 </span>
               </div>
               <div className="desafio-rule-pill">
@@ -1343,19 +1412,22 @@ const DesafioIdentificacion: React.FC = () => {
               </div>
               <div className="desafio-scope-options" role="group" aria-label="Modalidad de práctica">
                 <button type="button" aria-pressed={practiceScope === 'parcial'} onClick={() => setPracticeScope('parcial')}>
-                  <strong>Parcial completo</strong><span>Placas de todos los temas disponibles del parcial.</span>
+                  <strong>Placas · Parcial completo</strong><span>Identifica placas de los temas disponibles del parcial.</span>
                 </button>
                 <button type="button" aria-pressed={practiceScope === 'tema'} onClick={() => setPracticeScope('tema')}>
                   <strong>Tema específico</strong><span>Elige un parcial y después el tema que quieres practicar.</span>
                 </button>
                 <button type="button" aria-pressed={practiceScope === 'senalados'} onClick={() => setPracticeScope('senalados')}>
-                  <strong>Modo señalados</strong><span>Elige parcial y tema e identifica una estructura señalada en cada placa.</span>
+                  <strong>Modo señalados · Tema específico</strong><span>Identifica estructuras marcadas dentro de un tema.</span>
+                </button>
+                <button type="button" aria-pressed={practiceScope === 'senalados-parcial'} onClick={() => setPracticeScope('senalados-parcial')}>
+                  <strong>Señalados · Parcial completo</strong><span>Identifica estructuras marcadas de distintos temas del parcial.</span>
                 </button>
               </div>
             </section>
             <div className="desafio-setup-heading">
               <span>02 · Selecciona el parcial</span>
-              <h2>{practiceScope !== 'parcial' ? '¿En qué parcial está tu tema?' : 'Elige tu parcial'}</h2>
+              <h2>{requiresTopic ? '¿En qué parcial está tu tema?' : 'Elige tu parcial'}</h2>
             </div>
             {/* Grid Selector de Parciales */}
             <div className="desafio-parciales-grid">
@@ -1383,7 +1455,7 @@ const DesafioIdentificacion: React.FC = () => {
                           <span>Desactivado</span>
                         </span>
                       ) : (
-                        <span className="desafio-parcial-count">{count} {count === 1 ? 'placa' : 'placas'}</span>
+                        <span className="desafio-parcial-count">{count} {count === 1 ? 'placa' : 'placas'}{isAnnotationMode ? ' con señalados' : ''}</span>
                       )}
                     </div>
                     <div className="desafio-parcial-name">{parcial.name}</div>
@@ -1395,15 +1467,15 @@ const DesafioIdentificacion: React.FC = () => {
               })}
             </div>
 
-            {practiceScope !== 'parcial' && <section className="desafio-theme-picker" aria-labelledby="desafio-theme-title">
+            {requiresTopic && <section className="desafio-theme-picker" aria-labelledby="desafio-theme-title">
               <div className="desafio-setup-heading">
                 <span>03 · Selecciona el tema</span>
-                <h2 id="desafio-theme-title">{practiceScope === "senalados" ? "Elige un tema con señalados" : "Solo verás placas del tema elegido"}</h2>
+                <h2 id="desafio-theme-title">{isAnnotationMode ? "Elige un tema con señalados" : "Solo verás placas del tema elegido"}</h2>
               </div>
               <details key={selectedParcial} className="desafio-theme-accordion">
                 <summary>
                   <BookOpen size={22} aria-hidden="true" />
-                  <span><small>{PARCIALES_INFO.find(parcial => parcial.key === selectedParcial)?.name}</small><strong>{availableTemas.find(tema => String(tema.id) === selectedTema)?.name || 'Elige un tema'}</strong></span>
+                  <span><small>{PARCIALES_INFO.find(parcial => parcial.key === selectedParcial)?.name}</small><strong>{selectedTopic?.name || 'Elige un tema'}</strong></span>
                   <ChevronDown size={20} className="desafio-theme-chevron" aria-hidden="true" />
                 </summary>
                 <div className="desafio-theme-list" role="group" aria-label="Temas disponibles">
@@ -1414,13 +1486,19 @@ const DesafioIdentificacion: React.FC = () => {
                     accordion?.querySelector('summary')?.focus();
                   }}>
                     <span className="desafio-theme-number">{String(index + 1).padStart(2, '0')}</span>
-                    <span className="desafio-theme-name">{tema.name}<small>{practiceScope === "senalados" ? tema.count : Math.min(30, tema.count)} {practiceScope === "senalados" ? (tema.count === 1 ? "placa con señalados" : "placas con señalados") : (tema.count === 1 ? "placa en la partida" : "placas en la partida")}</small></span>
+                    <span className="desafio-theme-name">{tema.name}<small>{isAnnotationMode ? tema.count : Math.min(30, tema.count)} {isAnnotationMode ? (tema.count === 1 ? "placa con señalados" : "placas con señalados") : (tema.count === 1 ? "placa en la partida" : "placas en la partida")}</small></span>
                     {selectedTema === String(tema.id) && <Check size={18} aria-hidden="true" />}
                   </button>)}
                   {loading && <p>Cargando temas…</p>}
                 </div>
               </details>
-              {!loading && availableTemas.length === 0 && <p>No hay temas con placas disponibles para esta modalidad en este parcial.</p>}
+              {linkedTopicDisabled
+                ? <p role="status">Este modo está deshabilitado para el tema seleccionado.</p>
+                : linkedTopicUnavailable
+                ? <p role="status">{practiceScope === 'senalados'
+                  ? 'Este tema no tiene señalados disponibles para practicar.'
+                  : 'Este tema no tiene placas disponibles para practicar.'}</p>
+                : !loading && availableTemas.length === 0 && <p>No hay temas con placas disponibles para esta modalidad en este parcial.</p>}
             </section>}
             {/* Botón de Inicio */}
             <button
@@ -1432,24 +1510,29 @@ const DesafioIdentificacion: React.FC = () => {
               <span>
                 {loading
                   ? 'Cargando placas...'
-                  : practiceScope !== 'parcial' && !selectedTema
+                  : requiresTopic && !selectedTema
                   ? 'Selecciona un tema'
                   : availableMatchPlates.length === 0
-                  ? 'Sin placas disponibles'
-                  : `¡Comenzar Desafío (${totalQuestionsInGame} ${practiceScope === 'senalados' ? (totalQuestionsInGame === 1 ? 'pregunta' : 'preguntas') : (totalQuestionsInGame === 1 ? 'placa' : 'placas')})!`}
+                  ? practiceScope === 'senalados-parcial' ? 'Sin señalados disponibles' : 'Sin placas disponibles'
+                  : `¡Comenzar Desafío (${totalQuestionsInGame} ${isAnnotationMode ? (totalQuestionsInGame === 1 ? 'pregunta' : 'preguntas') : (totalQuestionsInGame === 1 ? 'placa' : 'placas')})!`}
               </span>
             </button>
           </main>
         )}
 
         {/* PANTALLA DE PREPARACIÓN DE PLACAS */}
-        {gameState === 'preparing' && (
+        {(gameState === 'launching' || gameState === 'preparing') && (
           <main className="desafio-preparing-card">
-            <div className="desafio-preparing-radar" />
-            <h2 className="desafio-countdown-title">Preparando las Placas</h2>
-            <p className="desafio-countdown-subtitle">
-              Cargando imágenes en alta definición para garantizar máxima velocidad y cero esperas...
+            {!directStartError && <div className="desafio-preparing-radar" aria-hidden="true" />}
+            <h2 className="desafio-countdown-title">{directStartError ? 'Prueba no disponible' : 'Preparando la prueba'}</h2>
+            <p className="desafio-countdown-subtitle" role={directStartError ? 'alert' : 'status'}>
+              {directStartError || 'Cargando las placas del desafío…'}
             </p>
+            {directStartError && (
+              <button type="button" className="desafio-btn-secondary" onClick={goBack}>
+                Volver a Evaluaciones
+              </button>
+            )}
           </main>
         )}
 
@@ -1471,8 +1554,8 @@ const DesafioIdentificacion: React.FC = () => {
               </h2>
               <p className="desafio-countdown-subtitle">
                 {countdownVal === 0
-                  ? (practiceScope === "senalados" ? "¿Qué estructura está señalada?" : '¡Identifica con rapidez y precisión!')
-                  : 'Identifica la placa antes de que se agote el tiempo'}
+                  ? (isAnnotationMode ? "¿Qué estructura está señalada?" : '¡Identifica con rapidez y precisión!')
+                  : (isAnnotationMode ? 'Identifica la estructura señalada antes de que se agote el tiempo' : 'Identifica la placa antes de que se agote el tiempo')}
               </p>
             </div>
           </main>
@@ -1593,7 +1676,7 @@ const DesafioIdentificacion: React.FC = () => {
               )}
             </div>
 
-            <h2 className="desafio-question-title">{practiceScope === "senalados" ? "¿Qué estructura está señalada?" : "¿A qué subtema pertenece esta placa?"}</h2>
+            <h2 className="desafio-question-title">{isAnnotationMode ? "¿Qué estructura está señalada?" : "¿A qué subtema pertenece esta placa?"}</h2>
             {/* Opciones de respuesta */}
             <div className="desafio-options-grid">
               {!isImageLoaded ? (
@@ -1658,8 +1741,8 @@ const DesafioIdentificacion: React.FC = () => {
 
               <p className="desafio-results-subtitle">
                 {isVictory
-                  ? `¡Excelente dominio! Has completado con éxito el bloque de ${gamePlates.length} ${practiceScope === 'senalados' ? 'preguntas' : 'placas'} con ${lives.toFixed(1)} vidas intactas.`
-                  : `Llegaste hasta la ${practiceScope === 'senalados' ? 'pregunta' : 'placa'} ${reachedQuestions} de ${gamePlates.length}, con ${correctAnswersCount} respuestas correctas. ¡Sigue practicando!`}
+                  ? `¡Excelente dominio! Has completado con éxito el bloque de ${gamePlates.length} ${isAnnotationMode ? 'preguntas' : 'placas'} con ${lives.toFixed(1)} vidas intactas.`
+                  : `Llegaste hasta la ${isAnnotationMode ? 'pregunta' : 'placa'} ${reachedQuestions} de ${gamePlates.length}, con ${correctAnswersCount} respuestas correctas. ¡Sigue practicando!`}
               </p>
 
               {/* Estadísticas de la partida */}
@@ -1672,13 +1755,13 @@ const DesafioIdentificacion: React.FC = () => {
                   <span className="desafio-stat-value">
                     {correctAnswersCount}/{isVictory ? gamePlates.length : reachedQuestions}
                   </span>
-                  <span className="desafio-stat-label">{practiceScope === 'senalados' ? 'Señalados Acertados' : 'Placas Acertadas'}</span>
+                  <span className="desafio-stat-label">{isAnnotationMode ? 'Señalados Acertados' : 'Placas Acertadas'}</span>
                 </div>
                 <div className="desafio-stat-box">
                   <span className="desafio-stat-value">
                     {reachedQuestions}/{gamePlates.length}
                   </span>
-                  <span className="desafio-stat-label">{practiceScope === 'senalados' ? 'Preguntas Alcanzadas' : 'Placas Alcanzadas'}</span>
+                  <span className="desafio-stat-label">{isAnnotationMode ? 'Preguntas Alcanzadas' : 'Placas Alcanzadas'}</span>
                 </div>
                 <div className="desafio-stat-box">
                   <span className="desafio-stat-value">{maxStreak}</span>
@@ -1696,7 +1779,7 @@ const DesafioIdentificacion: React.FC = () => {
                   <span>Cambiar Parcial</span>
                 </button>
                 <button onClick={goBack} className="desafio-btn-secondary">
-                  <span>Volver a Herramientas</span>
+                  <span>Volver a {backLabel}</span>
                 </button>
               </div>
             </main>
@@ -1721,6 +1804,26 @@ const DesafioIdentificacion: React.FC = () => {
         </div>
       )}
     </div>
+  );
+};
+
+const DesafioIdentificacion: React.FC = () => {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  const initialParcial = PARCIALES_INFO.find(parcial => parcial.key === params.get('parcial'))?.key ?? 'primer';
+  const mode = params.get('modo');
+  const initialScope = mode === 'tema' || mode === 'senalados' || mode === 'senalados-parcial' ? mode : 'parcial';
+  const tema = params.get('tema') ?? '';
+  const initialTema = (initialScope === 'tema' || initialScope === 'senalados') && /^\d+$/.test(tema) ? tema : '';
+
+  return (
+    <IdentificationGame
+      key={search}
+      initialParcial={initialParcial}
+      initialScope={initialScope}
+      initialTema={initialTema}
+      fromEvaluations={params.get('origen') === 'evaluaciones'}
+    />
   );
 };
 

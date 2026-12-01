@@ -274,6 +274,89 @@ describe('DesignInspector (Fase 2 — Parte 2)', () => {
     expect(card).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('aplica Observación como un botón normal y conserva su enlace', () => {
+    const props = { id: 'button-1', label: 'Ver muestra', href: '/temario', newTab: true };
+    mockSelectedItem = { type: 'button', props };
+    render(<DesignInspector />);
+    const gallery = screen.getByRole('group', { name: 'Plantillas de botón' });
+    const template = within(gallery).getByRole('button', { name: 'Observación' });
+    expect(template.querySelector('img')).toBeNull();
+    fireEvent.click(template);
+    expect(mockDispatch.mock.calls[0][0].data.props).toMatchObject({ ...props, variant: 'soft', icon: 'eye' });
+  });
+
+  it('ofrece diez plantillas con imagen y conserva el destino al cambiar de versión', () => {
+    const props = { id: 'topic-1', href: '/ver-placas/34', variant: 'weekly' };
+    mockSelectedItem = { type: 'topicLink', props };
+    const { rerender } = render(<DesignInspector />);
+    const gallery = screen.getByRole('group', { name: 'Plantillas de tema/subtema' });
+    const size = within(gallery).getByRole('group', { name: 'Tamaño de la ficha' });
+    const weekly = within(gallery).getByRole('button', { name: 'Temas de la semana' });
+    expect(gallery.querySelectorAll('.e2-text-template img')).toHaveLength(10);
+    expect(weekly.querySelector('.cb-weekly-topic img')).toBeInTheDocument();
+    fireEvent.click(within(gallery).getByRole('button', { name: 'Guía práctica' }));
+    mockSelectedItem = mockDispatch.mock.calls[0][0].data;
+    expect(mockSelectedItem?.props).toMatchObject({ ...props, template: 'practical' });
+    rerender(<DesignInspector />);
+    fireEvent.click(within(size).getByRole('button', { name: 'Compacta' }));
+    mockSelectedItem = mockDispatch.mock.calls[1][0].data;
+    expect(mockSelectedItem?.props).toMatchObject({ ...props, variant: 'compact', template: 'practical' });
+    rerender(<DesignInspector />);
+    expect(gallery.querySelectorAll('.e2-text-template img')).toHaveLength(10);
+    expect(gallery.querySelectorAll('.e2-topic-link-face[data-size="compact"]')).toHaveLength(9);
+    expect(within(gallery).getByRole('button', { name: 'Guía práctica' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('muestra diez acabados y preserva la silueta, el color y las dimensiones al elegir uno', () => {
+    const props = {
+      id: 'shape-1', shape: 'ellipse', layout: { base: { span: 12, row: 2, rowSpan: 4 } },
+      style: { background: { type: 'solid', color: '#dbeafe' }, opacity: 0.5 },
+    };
+    mockSelectedItem = { type: 'shape', props };
+    const { rerender } = render(<DesignInspector />);
+    const gallery = screen.getByRole('group', { name: 'Acabados de la forma' });
+    expect(gallery.querySelectorAll('.e2-shape-face[data-shape="ellipse"]')).toHaveLength(10);
+    fireEvent.click(within(gallery).getByRole('button', { name: 'Rayado' }));
+    mockSelectedItem = mockDispatch.mock.calls[0][0].data;
+    expect(mockSelectedItem?.props).toMatchObject({ ...props, finish: 'stripes' });
+    rerender(<DesignInspector />);
+    fireEvent.change(screen.getByRole('slider', { name: 'Opacidad de la forma' }), { target: { value: 75 } });
+    expect(mockDispatch.mock.calls[1][0].data.props).toMatchObject({
+      shape: 'ellipse', finish: 'stripes', style: { ...props.style, opacity: 0.75 },
+    });
+  });
+
+  it('ajusta cada acabado por separado y restablece solo el acabado activo', () => {
+    const props = { id: 'shape-1', shape: 'ellipse', finish: 'dots',
+      finishSettings: { dots: { diameter: 6 }, grid: { spacing: 30, thickness: 3 } } };
+    mockSelectedItem = { type: 'shape', props };
+    const { rerender } = render(<DesignInspector />);
+    expect(screen.getByRole('slider', { name: 'Separación entre puntos' })).toHaveValue('7');
+    fireEvent.change(screen.getByRole('slider', { name: 'Separación entre puntos' }), { target: { value: '20' } });
+    mockSelectedItem = mockDispatch.mock.calls[0][0].data;
+    expect(mockSelectedItem?.props).toMatchObject({
+      finishSettings: { dots: { spacing: 20, diameter: 6 }, grid: { spacing: 30, thickness: 3 } },
+    });
+    rerender(<DesignInspector />);
+    fireEvent.click(screen.getByRole('button', { name: 'Restablecer' }));
+    expect(mockDispatch.mock.calls[1][0].data.props.finishSettings).toEqual({ grid: { spacing: 30, thickness: 3 } });
+  });
+
+  it('conserva el contorno y el acento cuando se aplica otro acabado a una forma', () => {
+    const props = {
+      id: 'shape-1', shape: 'ellipse', finish: 'dots',
+      style: { border: { style: 'solid', width: 3, color: '#4572a0' } },
+      edgeAccent: { side: 'right', width: 10, color: '#0f172a' },
+    };
+    mockSelectedItem = { type: 'shape', props };
+    render(<DesignInspector />);
+    const grid = screen.getByRole('button', { name: 'Cuadrícula' });
+    expect(grid.querySelector('.e2-shape-outline')).toBeInTheDocument();
+    expect(grid.querySelector('.e2-shape-edge-accent')).toHaveAttribute('data-side', 'right');
+    fireEvent.click(grid);
+    expect(mockDispatch.mock.calls[0][0].data.props).toMatchObject({ ...props, finish: 'grid' });
+  });
+
   it('usa un fondo oscuro en la muestra y en el bloque cuando el tema tiene texto claro', () => {
     const doc = createEmptyCanvasDoc('home');
     doc.pageTheme = ATLAS_PAGE_THEMES.find(theme => theme.id === 'microscopia-oscura')!.theme;
