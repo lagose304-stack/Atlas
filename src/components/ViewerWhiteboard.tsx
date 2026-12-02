@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowUpRight, Check, ChevronRight, Circle, Copy, Download, Eraser, Hand, Highlighter, Minus, MousePointer2, Pencil, Redo2, SlidersHorizontal, Square, Trash2, Type, Undo2, X, Zap } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronRight, Circle, Copy, Download, Eraser, Eye, EyeOff, Hand, Highlighter, Minus, MousePointer2, Pencil, Redo2, SlidersHorizontal, Square, Trash2, Type, Undo2, X, Zap } from 'lucide-react';
 import { isEditableTarget } from '../utils/editableTarget';
 import { constrainedEnd, isVisibleMark, markBounds, moveMark, type BoardMark as Mark, type BoardPoint as Point, type WhiteboardTool } from './viewerWhiteboardGeometry';
 import { textBounds } from './WhiteboardText';
@@ -8,6 +8,8 @@ import WhiteboardMark from './WhiteboardMark';
 import WhiteboardDraft, { type WhiteboardDraftHandle } from './WhiteboardDraft';
 import { captureWhiteboardScene, createWhiteboardPNG, downloadWhiteboard, whiteboardFileName, type ExportArea, type WhiteboardExportContext } from './whiteboardExport';
 import { useWhiteboardProjection } from './useWhiteboardProjection';
+import { useWhiteboardHistory } from './useWhiteboardHistory';
+import { createWhiteboardBackup, parseWhiteboardBackup } from './whiteboardBackup';
 import './viewerWhiteboard.css';
 export type { WhiteboardTool } from './viewerWhiteboardGeometry';
 
@@ -28,7 +30,6 @@ const shapes: WhiteboardTool[] = ['arrow', 'line', 'ellipse', 'rectangle'];
 const colors = ['#ef4444', '#facc15', '#22c55e', '#38bdf8', '#a78bfa', '#ffffff', '#111827'];
 type Style = { color: string; width: number; opacity: number; fontSize: number; background: boolean };
 const defaultStyle = (tool: WhiteboardTool): Style => ({ color: tool === 'pen' ? '#111827' : tool === 'highlight' ? '#facc15' : tool === 'text' ? '#ffffff' : '#ef4444', width: tool === 'highlight' ? 16 : 3, opacity: tool === 'highlight' ? 0.3 : 1, fontSize: 22, background: true });
-type History = { marks: Mark[]; past: Mark[][]; future: Mark[][] };
 type Gesture = { pointer: number; kind: 'draw' | 'move' | 'resize' | 'erase'; handle?: number; pointerType?: string; lastClient?: Point; bounds?: ReturnType<typeof markBounds>; start: Point; original: Mark[]; item: Mark | null; points?: Point[]; erased: Set<number>; moved: boolean };
 
 interface Props {
@@ -42,6 +43,8 @@ interface Props {
   zoom: number;
   viewTransform?: string;
   exportContext?: WhiteboardExportContext;
+  storageKey?: string;
+  leaveGuardRef?: React.MutableRefObject<(() => boolean) | null>;
   navigating: boolean;
   disabled: boolean;
   onWheel: (event: WheelEvent) => void;
@@ -50,10 +53,10 @@ interface Props {
   onPinchEnd?: (event: TouchEvent) => void;
 }
 
-// Solo memoria de esta placa. Nunca escribe en servicios ni almacenamiento del navegador.
-export default function ViewerWhiteboard({ active, tool, onToggle, onTool, imageLayer, launcherContainer, size, zoom, viewTransform = '', exportContext, navigating, disabled, onWheel, onPinchStart, onPinchMove, onPinchEnd }: Props) {
-  const [history, setHistory] = useState<History>({ marks: [], past: [], future: [] });
+export default function ViewerWhiteboard({ active, tool, onToggle, onTool, imageLayer, launcherContainer, size, zoom, viewTransform = '', exportContext, storageKey, leaveGuardRef, navigating, disabled, onWheel, onPinchStart, onPinchMove, onPinchEnd }: Props) {
+  const { history, setHistory, status: saveStatus, nextId, retrySave } = useWhiteboardHistory(storageKey, !disabled);
   const { marks, past, future } = history;
+  const [showNotes, setShowNotes] = useState(true);
   const [draft, setDraft] = useState<Mark | null>(null);
   const draftRef = useRef<Mark | null>(null);
   const draftView = useRef<WhiteboardDraftHandle>(null);
@@ -74,16 +77,17 @@ export default function ViewerWhiteboard({ active, tool, onToggle, onTool, image
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportStatus, setExportStatus] = useState<{ error: boolean; message: string } | null>(null);
+  const [backupStatus, setBackupStatus] = useState('');
+  const backupInput = useRef<HTMLInputElement>(null);
   const exportAbort = useRef<AbortController | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const touchIds = useRef(new Set<number>());
   const pinch = useRef(false);
   const touchBlocked = useRef(false);
-  const nextId = useRef(0);
   const svgRef = useRef<SVGSVGElement>(null);
   const sceneRef = useRef<SVGGElement>(null);
   const pointMatrix = useRef<{ scene: SVGGElement; transform: string | null; inverse: DOMMatrix } | null>(null);
-  const showScene = active || marks.length > 0;
+  const showScene = active || (showNotes && marks.length > 0);
   useWhiteboardProjection(svgRef, sceneRef, imageLayer, size, zoom, viewTransform, showScene);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
@@ -100,8 +104,23 @@ export default function ViewerWhiteboard({ active, tool, onToggle, onTool, image
   const constrain = regularTools[styleTool] ?? false;
   const baseStyle: Style = selected ? { color: selected.color, width: Math.round(selected.width * w * zoom), opacity: selected.opacity, fontSize: Math.round((selected.fontSize ?? selected.width * 6) * w * zoom), background: selected.background ?? false } : preferences[styleTool] ?? defaultStyle(styleTool);
   const style = textAt && textStyle ? textStyle : baseStyle;
-  const drawing = active && !disabled && !navigating && tool !== 'hand' && tool !== 'laser';
+  const drawing = active && showNotes && !disabled && saveStatus !== 'loading' && !navigating && tool !== 'hand' && tool !== 'laser';
   const selectable = drawing && (tool === 'select' || tool === 'eraser');
+  const hasUnsavedChanges = !!text.trim() || saveStatus === 'saving' || saveStatus === 'error' || saveStatus === 'conflict' ||
+    (saveStatus === 'unavailable' && marks.length > 0);
+  useLayoutEffect(() => {
+    if (!hasUnsavedChanges) return;
+    if (leaveGuardRef) leaveGuardRef.current = () => window.confirm('Hay cambios de la pizarra que aún no están guardados. ¿Quieres salir de la placa?');
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => {
+      if (leaveGuardRef) leaveGuardRef.current = null;
+      window.removeEventListener('beforeunload', beforeUnload);
+    };
+  }, [hasUnsavedChanges, leaveGuardRef]);
 
   const publish = (mark: Mark | null, buffered = false) => {
     draftRef.current = mark;
@@ -153,6 +172,29 @@ export default function ViewerWhiteboard({ active, tool, onToggle, onTool, image
     }
     setTextAt(null); setText(''); setEditingId(null); setTextStyle(null);
     return result;
+  };
+  const downloadBackup = () => {
+    if (!storageKey) return;
+    const snapshot = textAt ? saveText() : marks;
+    downloadWhiteboard(createWhiteboardBackup(storageKey, snapshot), 'apuntes-atlas.json');
+    setBackupStatus('Copia editable descargada. Reabre la placa e impórtala desde Ajustes.');
+  };
+  const importBackup = async (file: File) => {
+    if (!storageKey) return;
+    try {
+      const imported = parseWhiteboardBackup(await file.text(), storageKey);
+      const input = backupInput.current;
+      if (!input) return;
+      if (!window.confirm('¿Reemplazar los apuntes de esta placa por la copia editable? Puedes deshacer el cambio mientras el visor siga abierto.')) return;
+      cancelDraft();
+      setSelectedId(null);
+      setShowNotes(true);
+      commit(imported.map(mark => ({ ...mark, id: nextId.current++ })));
+      setSettingsOpen(false);
+      setBackupStatus('Copia editable importada.');
+    } catch (error) {
+      setBackupStatus(error instanceof Error ? error.message : 'No se pudo importar la copia.');
+    }
   };
   const exportNotes = async (area: ExportArea) => {
     if (!exportContext || !size || exporting || disabled) return;
@@ -317,8 +359,9 @@ export default function ViewerWhiteboard({ active, tool, onToggle, onTool, image
       else if (mod && key === 'y') redo();
       else if (mod && key === 'd' && selected) duplicateSelected();
       else if (!mod && !event.altKey && (key === 'delete' || key === 'backspace') && selected) removeSelected();
-      else if (key === 'escape' && (gesture.current || selected || shapesOpen || settingsOpen || confirmClear || exportMenuOpen)) {
+      else if (key === 'escape' && (textAt || gesture.current || selected || shapesOpen || settingsOpen || confirmClear || exportMenuOpen)) {
         cancelDraft(); setSelectedId(null); setShapesOpen(false); setSettingsOpen(false); setConfirmClear(false); setExportMenuOpen(false);
+        if (textAt) { setTextAt(null); setText(''); setEditingId(null); setTextStyle(null); }
       } else if (!mod && !event.altKey && !event.repeat && tools.some(item => item.key.toLowerCase() === key)) choose(tools.find(item => item.key.toLowerCase() === key)!.id);
       else handled = false;
       if (handled) { event.preventDefault(); event.stopPropagation(); }
@@ -337,7 +380,7 @@ export default function ViewerWhiteboard({ active, tool, onToggle, onTool, image
   }, []);
 
   const renderMark = (mark: Mark) => <WhiteboardMark key={mark.id} mark={mark} w={w} h={h} zoom={zoom} selectable={selectable} tool={tool} />;
-  const renderedMarks = useMemo(() => marks.map(mark => ({ id: mark.id, node: renderMark(mark) })), [marks, w, h, zoom, selectable, tool]);
+  const renderedMarks = useMemo(() => showScene ? marks.map(mark => ({ id: mark.id, node: renderMark(mark) })) : [], [showScene, marks, w, h, zoom, selectable, tool]);
   const shownSelected = draft?.id === selected?.id ? draft : selected;
   useLayoutEffect(() => {
     const next = shownSelected ? boundsForMark(shownSelected) : null;
@@ -347,14 +390,33 @@ export default function ViewerWhiteboard({ active, tool, onToggle, onTool, image
   const preview: Mark | null = textAt && text ? { id: editingId ?? -2, tool: 'text', points: [textAt], color: style.color, width: style.width / (w * zoom), opacity: style.opacity, fontSize: style.fontSize / (w * zoom), background: style.background, text } : null;
   const textControls = styleTool === 'text';
   const styleControls = !['hand', 'laser', 'eraser', 'select'].includes(styleTool);
+  const saveMessage = {
+    temporary: 'Apuntes temporales. Descarga el PNG antes de salir.',
+    loading: 'Cargando apuntes…',
+    ready: 'Guardado automático en este navegador',
+    saving: 'Guardando apuntes…',
+    saved: 'Apuntes guardados en este navegador',
+    unavailable: 'Guardado local no disponible en este navegador.',
+    error: 'No se pudieron guardar los apuntes.',
+    conflict: 'Otra pestaña guardó cambios. Conserva tu trabajo antes de reabrir la placa.',
+  }[saveStatus];
+  const visibilityLabel = showNotes ? 'Ocultar apuntes' : 'Mostrar apuntes';
 
   return <>
     {launcherContainer && createPortal(<>
       <span className="viewer-whiteboard-launcher-divider" aria-hidden="true" />
       <button type="button" className="viewer-whiteboard-launcher" title={active ? 'Cerrar pizarra' : 'Abrir pizarra'} aria-label={active ? 'Cerrar pizarra' : 'Abrir pizarra'} aria-expanded={active} aria-controls={toolbarId} onClick={() => { if (textAt) saveText(); onToggle(); }} disabled={disabled}><Pencil size={16} strokeWidth={2.4} /></button>
+      <button type="button" className="viewer-whiteboard-launcher" title={visibilityLabel} aria-label={visibilityLabel} disabled={disabled || (showNotes && !marks.length && !text.trim())} onClick={() => {
+        if (showNotes) {
+          if (textAt) saveText();
+          cancelDraft();
+          setSelectedId(null);
+        }
+        setShowNotes(!showNotes);
+      }}>{showNotes ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}</button>
     </>, launcherContainer)}
     <div ref={controlsRef} className={`viewer-whiteboard-controls${selected && !textAt ? ' has-selection' : ''}`} onMouseDown={event => event.stopPropagation()}>
-      <div hidden={!active} id={toolbarId} className={`viewer-whiteboard ${active ? 'is-active' : ''}`} role="toolbar" aria-label="Pizarra temporal" aria-orientation="vertical">
+      <div hidden={!active} id={toolbarId} className={`viewer-whiteboard ${active ? 'is-active' : ''}`} role="toolbar" aria-label="Pizarra" aria-orientation="vertical">
         <button type="button" title="Cerrar herramientas de pizarra" aria-label="Cerrar herramientas de pizarra" aria-pressed={active} onClick={() => { if (textAt) saveText(); onToggle(); }} disabled={disabled}><X size={18} /></button>
         {active && <>
           <div className="viewer-whiteboard__tools">
@@ -372,8 +434,10 @@ export default function ViewerWhiteboard({ active, tool, onToggle, onTool, image
       </div>
       {active && <>
         <div className="viewer-whiteboard__context" role="status" aria-live="polite">
-          <strong>{selected ? 'Apunte seleccionado' : definition.label}</strong><span className="viewer-whiteboard__shortcut">{selected ? 'Supr: borrar' : definition.key}</span>
-          <small>{selected ? shapes.includes(selected.tool) ? 'Arrastra para mover · Puntos para ajustar · Shift: proporciones fijas' : 'Arrastra para mover · Ajustes para cambiar su estilo' : definition.hint}</small>
+          {showNotes ? <>
+            <strong>{selected ? 'Apunte seleccionado' : definition.label}</strong><span className="viewer-whiteboard__shortcut">{selected ? 'Supr: borrar' : definition.key}</span>
+            <small>{selected ? shapes.includes(selected.tool) ? 'Arrastra para mover · Puntos para ajustar · Shift: proporciones fijas' : 'Arrastra para mover · Ajustes para cambiar su estilo' : definition.hint}</small>
+          </> : <strong>Apuntes ocultos</strong>}
           {selected && !textAt && <div className="viewer-whiteboard__selection-actions">
             {selected.tool === 'text' && <button type="button" aria-label="Editar texto seleccionado" onClick={() => editText(selected)}><Type size={15} />Editar</button>}
             <button type="button" aria-label="Duplicar apunte" title="Duplicar (Ctrl + D)" onClick={duplicateSelected}><Copy size={15} />Duplicar</button>
@@ -392,6 +456,14 @@ export default function ViewerWhiteboard({ active, tool, onToggle, onTool, image
           </>}
           {!styleControls && <p>{definition.hint}</p>}
           <div className="viewer-whiteboard__tips">Espacio: mover · Dos dedos: zoom<br />V: seleccionar · Ctrl + Z: deshacer</div>
+          {storageKey && <>
+            <button type="button" onClick={() => backupInput.current?.click()} disabled={saveStatus === 'loading' || saveStatus === 'conflict'}>Importar copia editable</button>
+            <input ref={backupInput} type="file" hidden accept=".json,application/json" onChange={event => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (file) void importBackup(file);
+            }} />
+          </>}
           <button className="viewer-whiteboard__danger" type="button" aria-label="Borrar todos los apuntes" disabled={!marks.length} onClick={() => setConfirmClear(value => !value)}><Trash2 size={15} />Borrar todos los apuntes</button>
           {confirmClear && <div className="viewer-whiteboard__confirm" role="group" aria-label="Confirmar borrado"><span>¿Borrar los {marks.length} apuntes? Puedes deshacerlo.</span><button type="button" onClick={() => { commit([]); setSelectedId(null); }}>Borrar</button><button type="button" onClick={() => setConfirmClear(false)}>Cancelar</button></div>}
         </div>}
@@ -411,18 +483,24 @@ export default function ViewerWhiteboard({ active, tool, onToggle, onTool, image
         </form>}
       </>}
     </div>
-    {active && exportContext && <div className="viewer-whiteboard-export">
+    {(active || hasUnsavedChanges) && <div className="viewer-whiteboard-export">
       {exportMenuOpen && <div className="viewer-whiteboard-export__menu" role="group" aria-label="Descargar apuntes como imagen">
-        <strong>Guardar apuntes en PNG</strong>
+        <strong>Descargar apuntes en PNG</strong>
         <button type="button" onClick={() => void exportNotes('view')}><span>Vista actual</span><small>Conserva el zoom y encuadre que estás viendo.</small></button>
         <button type="button" onClick={() => void exportNotes('plate')}><span>Placa completa</span><small>Incluye todos tus apuntes, también fuera del encuadre.</small></button>
         <button type="button" onClick={() => setExportMenuOpen(false)}>Cancelar</button>
       </div>}
       {exportStatus && <div className={`viewer-whiteboard-export__status${exportStatus.error ? ' is-error' : ''}`} role={exportStatus.error ? 'alert' : 'status'}>{exportStatus.message}</div>}
-      <button className="viewer-whiteboard-export__button" type="button" aria-label="Guardar apuntes" aria-expanded={exportMenuOpen} disabled={disabled || exporting || (!marks.length && !text.trim())} onClick={() => { setExportMenuOpen(value => !value); setExportStatus(null); }}><Download size={18} /><span>{exporting ? 'Preparando imagen…' : 'Guardar apuntes'}</span></button>
+      {active && exportContext && <button className="viewer-whiteboard-export__button" type="button" aria-expanded={exportMenuOpen} disabled={disabled || exporting || (!marks.length && !text.trim())} onClick={() => { setExportMenuOpen(value => !value); setExportStatus(null); }}><Download size={18} /><span>{exporting ? 'Preparando imagen…' : 'Descargar apuntes'}</span></button>}
+      <div className="viewer-whiteboard__notice">
+        <div role="status">{saveMessage}</div>
+        {backupStatus && <div role="status">{backupStatus}</div>}
+        {saveStatus === 'error' && <button type="button" onClick={retrySave}>Reintentar</button>}
+        {storageKey && (saveStatus === 'conflict' || saveStatus === 'error' || (saveStatus === 'unavailable' && marks.length > 0)) &&
+          <button type="button" onClick={downloadBackup}>Descargar copia editable</button>}
+      </div>
     </div>}
-    {active && <div className="viewer-whiteboard__notice">Solo en este dispositivo · Guarda la imagen antes de salir</div>}
-    {imageLayer?.parentElement && size && showScene && createPortal(<svg ref={svgRef} className={`viewer-whiteboard__canvas tool-${currentTool}`} aria-label="Apuntes temporales sobre la placa" style={{ pointerEvents: 'none' }}
+    {imageLayer?.parentElement && size && showScene && createPortal(<svg ref={svgRef} className={`viewer-whiteboard__canvas tool-${currentTool}`} aria-label="Apuntes sobre la placa" aria-hidden={!showNotes || undefined} style={{ pointerEvents: 'none', visibility: showNotes ? undefined : 'hidden' }}
       onMouseDown={event => event.stopPropagation()} onTouchStart={event => event.stopPropagation()} onTouchMove={event => event.stopPropagation()}
       onPointerDown={event => {
         if (!drawing || event.button !== 0) return;

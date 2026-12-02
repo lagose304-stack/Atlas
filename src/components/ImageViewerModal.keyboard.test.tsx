@@ -41,9 +41,9 @@ describe('ImageViewerModal: no captura la escritura del editor superpuesto', () 
     fireEvent.load(screen.getByRole('img', { name: 'Vista ampliada' }));
     expect(screen.getByText('Atlas Histolab')).toBeVisible();
     const rightToolbar = screen.getByRole('toolbar', { name: 'Controles de zoom y visualización' });
-    expect(screen.queryByRole('toolbar', { name: 'Pizarra temporal' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('toolbar', { name: 'Pizarra' })).not.toBeInTheDocument();
     fireEvent.click(within(rightToolbar).getByRole('button', { name: 'Abrir pizarra' }));
-    expect(screen.getByRole('toolbar', { name: 'Pizarra temporal' })).toBeVisible();
+    expect(screen.getByRole('toolbar', { name: 'Pizarra' })).toBeVisible();
     expect(rightToolbar).not.toContainElement(screen.getByRole('button', { name: 'Lápiz' }));
     expect(screen.getByText('Atlas Histolab')).toBeVisible();
     expect(screen.getByRole('toolbar', { name: 'Controles de zoom y visualización' })).toBeInTheDocument();
@@ -51,7 +51,7 @@ describe('ImageViewerModal: no captura la escritura del editor superpuesto', () 
     fireEvent.click(screen.getByRole('button', { name: 'Puntero láser' }));
     expect(screen.getByRole('button', { name: 'Puntero láser' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(within(rightToolbar).getByRole('button', { name: 'Cerrar pizarra' }));
-    expect(screen.queryByRole('toolbar', { name: 'Pizarra temporal' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('toolbar', { name: 'Pizarra' })).not.toBeInTheDocument();
     fireEvent.click(within(rightToolbar).getByRole('button', { name: 'Abrir pizarra' }));
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByRole('button', { name: 'Abrir pizarra' })).toBeInTheDocument();

@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { ChevronRight, Columns2, ZoomIn, ZoomOut, RotateCcw, RotateCw, Pencil, Maximize2, Minimize2, PanelRightClose, PanelRightOpen, Shield, Eye, EyeOff } from 'lucide-react';
 import { appendLaserPoint, LASER_TRAIL_LIFETIME, prepareLaserStroke, splitLaserTrail, type LaserPoint } from './laserTrail';
 import ViewerWhiteboard, { type WhiteboardTool } from './ViewerWhiteboard';
+import { whiteboardStorageKey } from './whiteboardStorage';
 import { paintTouchView, type ViewerTransform } from './viewerTouchNavigation';
 import { useViewerInteraction } from './useViewerInteraction';
 import { plateWatermark, usePlateWatermark } from './usePlateWatermark';
@@ -48,6 +49,7 @@ interface ImageViewerModalProps {
   srcZoom?: string;
   onClose: () => void;
   placaId?: number | string | null;
+  persistWhiteboard?: boolean;
   allowComparison?: boolean;
   hasInteractiveMapHint?: boolean;
   hideSidebar?: boolean;
@@ -410,6 +412,7 @@ const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
   srcZoom,
   onClose,
   placaId,
+  persistWhiteboard = true,
   allowComparison = false,
   hasInteractiveMapHint,
   hideSidebar = false,
@@ -850,6 +853,7 @@ const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
   const [rotation, setRotation]     = useState(0);
   const [isAnnotationMode, setIsAnnotationMode] = useState(false);
   const [annotationTool, setAnnotationTool] = useState<WhiteboardTool | null>(null);
+  const whiteboardLeaveGuard = useRef<(() => boolean) | null>(null);
   const [whiteboardLauncherLayer, setWhiteboardLauncherLayer] = useState<HTMLDivElement | null>(null);
   const [whiteboardImageLayer, setWhiteboardImageLayer] = useState<HTMLDivElement | null>(null);
   const watermarkRef = usePlateWatermark(whiteboardImageLayer, !isPlateImageLoading, `${zoomLevel}:${position.x}:${position.y}:${rotation}`);
@@ -1022,6 +1026,7 @@ const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
   };
 
   const handleCloseViewer = () => {
+    if (whiteboardLeaveGuard.current?.() === false) return;
     exitFullscreenSafely();
     onClose();
   };
@@ -1341,7 +1346,7 @@ const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
   };
 
   const handlePlateNavigation = (navigate?: () => void) => {
-    if (!navigate || isPlateImageLoading) return;
+    if (!navigate || isPlateImageLoading || whiteboardLeaveGuard.current?.() === false) return;
     setIsPlateImageLoading(true);
     navigate();
   };
@@ -2720,7 +2725,9 @@ const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
       className="viewer-compare-link"
       to={`/herramientas/comparador?origen=visor&placaA=${comparePlateId}&modo=2`}
       onClick={event => {
-        if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) exitFullscreenSafely();
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (whiteboardLeaveGuard.current?.() === false) event.preventDefault();
+        else exitFullscreenSafely();
       }}
     >
       <span className="viewer-compare-icon" aria-hidden="true"><Columns2 size={15} /></span>
@@ -4051,9 +4058,11 @@ const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
           </div>
         )}
 
-        {/* Pizarra temporal: herramientas a la izquierda y trazos ligados a la imagen */}
+        {/* Herramientas a la izquierda y trazos ligados a la imagen */}
         <ViewerWhiteboard
-          key={`${placaId ?? ''}:${src}`}
+          key={JSON.stringify([placaId ?? null, src, persistWhiteboard && currentIsPublished])}
+          storageKey={persistWhiteboard && currentIsPublished ? whiteboardStorageKey(placaId, src) : undefined}
+          leaveGuardRef={whiteboardLeaveGuard}
           active={isAnnotationMode}
           tool={annotationTool}
           onToggle={() => {

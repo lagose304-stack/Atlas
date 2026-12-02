@@ -5,12 +5,12 @@ import ViewerWhiteboard, { type WhiteboardTool } from './ViewerWhiteboard';
 
 let layer: HTMLDivElement;
 let imageLayer: HTMLDivElement;
-function Harness({ plate = 'a', zoom = 1 }: { plate?: string; zoom?: number }) {
+function Harness({ plate = 'a', zoom = 1, storageKey, leaveGuardRef }: { plate?: string; zoom?: number; storageKey?: string; leaveGuardRef?: { current: (() => boolean) | null } }) {
   const [active, setActive] = useState(true);
   const [tool, setTool] = useState<WhiteboardTool>('pen');
-  return <ViewerWhiteboard key={plate} active={active} tool={tool} onToggle={() => setActive(value => !value)} onTool={setTool} launcherContainer={layer} imageLayer={imageLayer} size={{ width: 800, height: 600 }} zoom={zoom} navigating={false} disabled={false} onWheel={() => {}} />;
+  return <ViewerWhiteboard key={plate} active={active} tool={tool} onToggle={() => setActive(value => !value)} onTool={setTool} launcherContainer={layer} imageLayer={imageLayer} size={{ width: 800, height: 600 }} zoom={zoom} navigating={false} disabled={false} onWheel={() => {}} storageKey={storageKey} leaveGuardRef={leaveGuardRef} />;
 }
-const canvas = () => screen.getByLabelText('Apuntes temporales sobre la placa');
+const canvas = () => screen.getByLabelText('Apuntes sobre la placa');
 const count = () => layer.querySelectorAll('[data-whiteboard-mark]').length;
 function draw() {
   fireEvent.pointerDown(canvas(), { button: 0, pointerId: 1, clientX: 80, clientY: 60 });
@@ -116,6 +116,48 @@ describe('Pizarra temporal del visor', () => {
     expect(count()).toBe(0);
     fireEvent.click(screen.getByRole('button', { name: 'Abrir pizarra' }));
     expect(screen.getByRole('button', { name: 'Deshacer apunte' })).toBeDisabled();
+  });
+
+  it('muestra los apuntes por defecto y permite ocultarlos con la pizarra cerrada sin borrar el dibujo', () => {
+    render(<Harness />);
+    const hide = screen.getByRole('button', { name: 'Ocultar apuntes' });
+    expect(hide).toBeDisabled();
+    draw();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar herramientas de pizarra' }));
+    expect(canvas()).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Abrir pizarra' }).nextElementSibling).toBe(hide);
+
+    fireEvent.click(hide);
+    expect(screen.queryByLabelText('Apuntes sobre la placa')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir pizarra' }));
+    expect(canvas()).not.toBeVisible();
+    expect(canvas()).toHaveAttribute('aria-hidden', 'true');
+    draw();
+    expect(count()).toBe(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar apuntes' }));
+    expect(canvas()).toBeVisible();
+    expect(count()).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Deshacer apunte' }));
+    expect(count()).toBe(0);
+  });
+
+  it('mantiene el aviso y protege la salida si el navegador no puede guardar', () => {
+    vi.stubGlobal('indexedDB', undefined);
+    const leaveGuardRef: { current: (() => boolean) | null } = { current: null };
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { unmount } = render(<Harness storageKey="placa" leaveGuardRef={leaveGuardRef} />);
+    expect(leaveGuardRef.current).toBeNull();
+    draw();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar herramientas de pizarra' }));
+    expect(screen.getByText(/Guardado local no disponible/)).toBeVisible();
+    expect(leaveGuardRef.current?.()).toBe(false);
+    expect(confirm).toHaveBeenCalledOnce();
+    const unload = new Event('beforeunload', { cancelable: true });
+    expect(window.dispatchEvent(unload)).toBe(false);
+    unmount();
+    expect(leaveGuardRef.current).toBeNull();
+    confirm.mockRestore();
   });
 
   it('mantiene la geometría del apunte al ampliar y permite texto sin capturar teclas del campo', () => {

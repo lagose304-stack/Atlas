@@ -496,6 +496,7 @@ const RealPageDraftViewer: React.FC<RealPageDraftViewerProps> = ({
       {/* Modal oficial interactivo para ver la placa con navegación completa */}
       {selectedPlaca && (
         <ImageViewerModal
+          persistWhiteboard={false}
           src={selectedPlaca.photo_url}
           onClose={() => setSelectedPlaca(null)}
           placaId={selectedPlaca.id}

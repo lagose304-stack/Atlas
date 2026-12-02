@@ -42,7 +42,8 @@
 .viewer-whiteboard__canvas.tool-text { cursor: text; }
 .viewer-whiteboard__canvas.tool-eraser { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Ccircle cx='12' cy='12' r='8' fill='white' fill-opacity='.6' stroke='%230369a1' stroke-width='1.5'/%3E%3C/svg%3E") 12 12, cell; }
 .viewer-whiteboard__selection { fill: #38bdf80d; stroke: #0284c7; }
-.viewer-whiteboard__notice { position: absolute; bottom: 10px; left: 140px; right: 66px; z-index: 20; text-align: center; font-size: 11px; color: #e0f2fe; pointer-events: none; text-shadow: 0 1px 3px #000; }
+.viewer-whiteboard__notice { max-width: 100%; box-sizing: border-box; padding: 3px 8px; border-radius: 8px; background: #0f172a; color: #e0f2fe; text-align: center; font-size: 12px; line-height: 1.35; }
+.viewer-whiteboard__notice button { margin: 4px 2px 1px; min-height: 32px; padding: 4px 8px; color: #075985; border: 1px solid #bae6fd; border-radius: 6px; background: #f0f9ff; font: inherit; cursor: pointer; pointer-events: auto; }
 .viewer-whiteboard__context { position: absolute; left: 78px; top: 64px; max-width: min(340px, calc(100% - 154px)); padding: 9px 12px; border-radius: 13px; background: #0f172adb; border: 1px solid #ffffff24; color: #f0f9ff; font-size: 12px; backdrop-filter: blur(12px); pointer-events: none; box-sizing: border-box; }
 .viewer-whiteboard__context strong { font-size: 12px; }
 .viewer-whiteboard__context small { display: block; margin-top: 3px; color: #cbd5e1; line-height: 1.4; }
@@ -80,25 +81,24 @@
 .viewer-whiteboard__text-format { display: flex; gap: 12px; align-items: flex-end; }
 .viewer-whiteboard__text-format label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: #475569; }
 .viewer-whiteboard__text-format input[type="color"] { width: 40px; height: 32px; padding: 2px; }
-.viewer-whiteboard-export { position: absolute; bottom: 32px; left: 50%; transform: translateX(-50%); width: 220px; max-width: calc(100% - 145px); z-index: 23; display: flex; flex-direction: column; align-items: center; gap: 8px; font-family: 'Segoe UI', sans-serif; }
-.viewer-whiteboard-export__button { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 42px; padding: 10px 14px; border: 1px solid #7dd3fc; border-radius: 14px; background: #0369a1; color: #fff; box-shadow: 0 4px 18px #02061740; font: 600 13px 'Segoe UI', sans-serif; cursor: pointer; touch-action: manipulation; }
+.viewer-whiteboard-export { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: 340px; max-width: calc(100% - 132px); z-index: 23; display: flex; flex-direction: column; align-items: center; gap: 8px; font-family: 'Segoe UI', sans-serif; pointer-events: none; }
+.viewer-whiteboard-export__button { display: flex; align-items: center; justify-content: center; gap: 9px; width: 220px; max-width: 100%; min-height: 42px; padding: 10px 14px; border: 1px solid #7dd3fc; border-radius: 14px; background: #0369a1; color: #fff; box-shadow: 0 4px 18px #02061740; font: 600 13px 'Segoe UI', sans-serif; cursor: pointer; touch-action: manipulation; pointer-events: auto; }
 .viewer-whiteboard-export__button:hover { background: #075985; }
 .viewer-whiteboard-export__button:disabled { background: #334155; border-color: #64748b; color: #cbd5e1; cursor: default; }
 .viewer-whiteboard-export button:focus-visible { outline: 2px solid #38bdf8; outline-offset: 3px; }
-.viewer-whiteboard-export__menu { position: absolute; bottom: calc(100% + 9px); width: 280px; max-width: calc(100vw - 150px); max-height: calc(100vh - 150px); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px; box-sizing: border-box; border: 1px solid #bae6fd; border-radius: 16px; background: #fff; color: #0f172a; box-shadow: 0 8px 28px #0004; font-size: 12px; }
+.viewer-whiteboard-export__menu { position: absolute; bottom: calc(100% + 9px); width: 280px; max-width: calc(100vw - 150px); max-height: calc(100vh - 150px); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px; box-sizing: border-box; border: 1px solid #bae6fd; border-radius: 16px; background: #fff; color: #0f172a; box-shadow: 0 8px 28px #0004; font-size: 12px; pointer-events: auto; }
 .viewer-whiteboard-export__menu button { padding: 10px; border: 1px solid #bae6fd; border-radius: 9px; background: #f0f9ff; color: #075985; font: inherit; text-align: left; cursor: pointer; }
 .viewer-whiteboard-export__menu button:hover { background: #e0f2fe; }
 .viewer-whiteboard-export__menu span { display: block; font-weight: 700; }
 .viewer-whiteboard-export__menu small { display: block; margin-top: 4px; line-height: 1.45; color: #475569; font-size: 11px; }
-.viewer-whiteboard-export__status { position: absolute; bottom: calc(100% + 9px); min-width: 100%; width: 270px; max-width: calc(100vw - 150px); padding: 10px 12px; box-sizing: border-box; border-radius: 10px; background: #ecfdf5; color: #065f46; border: 1px solid #6ee7b7; font-size: 12px; line-height: 1.4; }
+.viewer-whiteboard-export__status { position: absolute; bottom: calc(100% + 9px); width: 270px; max-width: 100%; padding: 10px 12px; box-sizing: border-box; border-radius: 10px; background: #ecfdf5; color: #065f46; border: 1px solid #6ee7b7; font-size: 12px; line-height: 1.4; }
 .viewer-whiteboard-export__status.is-error { background: #fff1f2; color: #991b1b; border-color: #fecdd3; }
 @media (max-width: 600px) {
   .viewer-whiteboard { left: 8px; max-height: calc(100% - 170px); }
   .viewer-whiteboard__context { left: 70px; top: 64px; max-width: calc(100% - 138px); padding: 7px 9px; }
   .viewer-whiteboard__context small { display: none; }
   .viewer-whiteboard__panel { left: 70px; top: 136px; max-width: calc(100% - 134px); max-height: calc(100% - 215px); padding: 11px; }
-  .viewer-whiteboard__notice { font-size: 10px; bottom: 80px; }
-  .viewer-whiteboard-export { bottom: 104px; }
+  .viewer-whiteboard-export { bottom: 80px; }
 }
 @media (max-height: 500px) {
   .viewer-whiteboard { gap: 3px; padding: 5px; }
@@ -107,11 +107,12 @@
   .viewer-whiteboard__context { top: 12px; left: 136px; max-width: calc(100% - 205px); }
   .viewer-whiteboard__panel { top: 82px; max-height: calc(100% - 102px); }
   .viewer-whiteboard-controls.has-selection .viewer-whiteboard__panel { top: 130px; max-height: calc(100% - 150px); }
-  .viewer-whiteboard-export { bottom: 30px; }
+  .viewer-whiteboard-export { bottom: 6px; }
 }
 @media (prefers-reduced-motion: reduce) { .viewer-whiteboard button { transition: none; } }
 
 @media (pointer: coarse) {
+  .viewer-whiteboard__notice button { min-height: 44px; }
   .viewer-whiteboard { width: 60px; }
   .viewer-whiteboard button { width: 44px; min-height: 44px; }
   .viewer-whiteboard__panel button, .viewer-whiteboard__selection-actions button { min-height: 44px; }
