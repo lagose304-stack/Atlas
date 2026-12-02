@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ExternalLink } from 'lucide-react';
-import BackButton from '../../components/BackButton';
+import { AlertTriangle, ArrowLeft, ExternalLink } from 'lucide-react';
 import Footer from '../../components/Footer';
 import Header from '../../components/Header';
+import UnsavedChangesDialog from '../../components/page-editor/UnsavedChangesDialog';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSmartBackNavigation } from '../../hooks/useSmartBackNavigation';
 import Editor2Canvas from '../components/Editor2Canvas';
@@ -23,7 +23,7 @@ import {
   type Editor2PageSummary,
 } from '../services/pageIndex';
 import { useEditor2Store } from '../store/editor2Store';
-import { draftStorageKey } from '../store/draftCache';
+import { draftStorageKey, writePendingDraft } from '../store/draftCache';
 import '../styles/editor2.css';
 
 
@@ -47,6 +47,8 @@ const Editor2Workspace: React.FC = () => {
   const [themeOpen, setThemeOpen] = useState(false);
   const [templateSectionId, setTemplateSectionId] = useState<string>();
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [pendingNavigation, setPendingNavigation] = useState<(() => void) | null>(null);
+  const leaving = useRef(false);
   const editorScroll = useRef(0);
   const previewTrigger = useRef<HTMLElement | null>(null);
   const togglePreview = () => {
@@ -66,6 +68,7 @@ const Editor2Workspace: React.FC = () => {
 
   const doc = useEditor2Store((state) => state.doc);
   const dirty = useEditor2Store((state) => state.dirty);
+  const saveState = useEditor2Store((state) => state.saveState);
   const draftConnection = useEditor2Store((state) => state.draftConnection);
   const recoveredDraft = useEditor2Store((state) => state.recoveredDraft);
   const recoveryKey = useEditor2Store((state) => state.recoveryKey);
@@ -77,6 +80,41 @@ const Editor2Workspace: React.FC = () => {
   const parsedKey = pageKeySchema.safeParse(pageKey);
   const parsedPageKey = parsedKey.success ? parsedKey.data : null;
   const versionInfo = readVersionParam(searchParams.get('version'));
+  const requestNavigation = useCallback((go: () => void) => {
+    if (useEditor2Store.getState().dirty) setPendingNavigation(() => go);
+    else go();
+  }, []);
+
+  const guardLink: React.MouseEventHandler<HTMLAnchorElement> = (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!useEditor2Store.getState().dirty) return;
+    event.preventDefault();
+    const { pathname, search, hash } = event.currentTarget;
+    requestNavigation(() => navigate(pathname + search + hash));
+  };
+
+  const leaveWorkspace = () => {
+    if (!pendingNavigation) return;
+    leaving.current = true;
+    setPendingNavigation(null);
+    pendingNavigation();
+  };
+
+  const saveAndLeave = async () => {
+    const state = useEditor2Store.getState();
+    if (state.dirty && !await state.saveDraftNow()) return false;
+    const current = useEditor2Store.getState();
+    if (current.workspaceEpoch !== state.workspaceEpoch || current.dirty) return false;
+    leaveWorkspace();
+    return true;
+  };
+
+  const discardAndLeave = () => {
+    const current = useEditor2Store.getState();
+    if (current.saveState === 'saving') return;
+    if (current.recoveryKey) writePendingDraft(current.recoveryKey, null);
+    leaveWorkspace();
+  };
 
   useEffect(() => {
     let active = true;
@@ -93,25 +131,28 @@ const Editor2Workspace: React.FC = () => {
   useEffect(() => {
     setPreview(false);
     setHistoryOpen(false);
+    setPendingNavigation(null);
+    leaving.current = false;
     if (!parsedPageKey || actorId === undefined) return;
     void openWorkspace(parsedPageKey, actorId);
     return () => useEditor2Store.getState().reset();
   }, [actorId, openWorkspace, parsedPageKey]);
 
   useEffect(() => {
-    if (!dirty || !parsedPageKey || draftConnection !== 'ready') return;
+    if (!dirty || !parsedPageKey || draftConnection !== 'ready' || pendingNavigation) return;
     const timer = window.setTimeout(() => {
       const current = useEditor2Store.getState();
-      if (current.dirty && current.doc?.pageKey === parsedPageKey) {
+      if (!leaving.current && current.dirty && current.doc?.pageKey === parsedPageKey) {
         void current.saveDraftNow();
       }
     }, 3000);
     return () => window.clearTimeout(timer);
-  }, [dirty, doc, draftConnection, parsedPageKey]);
+  }, [dirty, doc, draftConnection, parsedPageKey, pendingNavigation]);
 
   useEffect(() => {
     if (!dirty) return;
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (leaving.current || !useEditor2Store.getState().dirty) return;
       event.preventDefault();
       event.returnValue = '';
     };
@@ -121,14 +162,14 @@ const Editor2Workspace: React.FC = () => {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      if (!pendingNavigation && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        navigate(focusSearchPath());
+        requestNavigation(() => navigate(focusSearchPath()));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [navigate]);
+  }, [navigate, pendingNavigation, requestNavigation]);
 
   const page = parsedKey.success ? pages.find((item) => item.pageKey === parsedKey.data) : undefined;
   const parentPage = page?.parentPageKey
@@ -174,6 +215,17 @@ const Editor2Workspace: React.FC = () => {
 
   return (
     <>
+      {pendingNavigation && (
+        <UnsavedChangesDialog
+          onCancel={() => setPendingNavigation(null)}
+          onSave={saveAndLeave}
+          onDiscard={discardAndLeave}
+          discardDisabled={saveState === 'saving'}
+          saveUnavailable={draftConnection === 'conflict'
+            ? 'Cancela y resuelve el conflicto para poder guardar tus cambios.'
+            : draftConnection !== 'ready' ? 'Cancela y restablece la conexión para poder guardar tus cambios.' : undefined}
+        />
+      )}
       {preview && activeDoc && <Editor2PreviewScreen doc={activeDoc} onExit={togglePreview} />}
     <div
       className="editor2-scope"
@@ -184,13 +236,18 @@ const Editor2Workspace: React.FC = () => {
         <div className="e2-workspace-page">
           <header className="e2-studio-header">
             <div className="e2-studio-header__left">
-              <BackButton onClick={handleGoBack} />
+              <button type="button" className="e2-button e2-button--quiet e2-studio-header__back"
+                onClick={() => requestNavigation(handleGoBack)}>
+                <ArrowLeft size={16} aria-hidden="true" />
+                Regresar
+              </button>
               <div className="e2-studio-header__meta">
                 <PageBreadcrumb
                   section={page?.section}
                   parentTitle={parentPage?.title}
                   parentPageKey={parentPage?.pageKey}
                   pageTitle={parsedKey.success ? title : undefined}
+                  onNavigate={guardLink}
                 />
                 {parsedKey.success && (
                   <div className="e2-studio-header__title-row">
@@ -205,7 +262,7 @@ const Editor2Workspace: React.FC = () => {
             </div>
 
             <div className="e2-studio-header__actions">
-              <Link className="e2-button e2-button--quiet" to={EDITOR2_HOME_PATH}>
+              <Link className="e2-button e2-button--quiet" to={EDITOR2_HOME_PATH} onClick={guardLink}>
                 Ver índice
               </Link>
               {parsedKey.success && page && (

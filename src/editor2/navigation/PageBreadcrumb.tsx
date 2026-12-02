@@ -7,6 +7,7 @@ interface PageBreadcrumbProps {
   parentTitle?: string;
   parentPageKey?: string;
   pageTitle?: string;
+  onNavigate?: React.MouseEventHandler<HTMLAnchorElement>;
 }
 
 export const PageBreadcrumb: React.FC<PageBreadcrumbProps> = ({
@@ -14,20 +15,21 @@ export const PageBreadcrumb: React.FC<PageBreadcrumbProps> = ({
   parentTitle,
   parentPageKey,
   pageTitle,
+  onNavigate,
 }) => (
   <nav className="e2-breadcrumb" aria-label="Ruta de navegación">
-    <Link to={EDITOR2_HOME_PATH}>Páginas</Link>
+    <Link to={EDITOR2_HOME_PATH} onClick={onNavigate}>Páginas</Link>
     {section && (
       <>
         <span aria-hidden="true">/</span>
-        <Link to={sectionPath(section)}>{section}</Link>
+        <Link to={sectionPath(section)} onClick={onNavigate}>{section}</Link>
       </>
     )}
     {parentTitle && (
       <>
         <span aria-hidden="true">/</span>
         {parentPageKey
-          ? <Link to={workspacePath(parentPageKey)}>{parentTitle}</Link>
+          ? <Link to={workspacePath(parentPageKey)} onClick={onNavigate}>{parentTitle}</Link>
           : <span>{parentTitle}</span>}
       </>
     )}

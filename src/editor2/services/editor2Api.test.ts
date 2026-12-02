@@ -111,7 +111,16 @@ describe('editor2Api', () => {
           data: {
             pageKey: 'home',
             draft: { pageKey: 'home', doc, baseVersionId: null, actorId: 1, updatedAt: ISO },
-            versions: [],
+            versions: [{
+              id: VERSION_ID,
+              pageKey: 'home',
+              versionNumber: 1,
+              label: 'Versión anterior',
+              source: 'draft',
+              actorId: 1,
+              createdAt: ISO,
+              isPublished: null,
+            }],
             publication: null,
           },
           error: null,
@@ -152,6 +161,7 @@ describe('editor2Api', () => {
     const ws = await api.getWorkspace('home');
     expect(ws.draft?.doc).toEqual(doc);
     expect(ws.publication).toBeNull();
+    expect(ws.versions).toMatchObject([{ id: VERSION_ID, isPublished: false }]);
 
     const ver = await api.createVersion('home', { label: 'Revisión inicial' });
     expect(ver.versionNumber).toBe(1);

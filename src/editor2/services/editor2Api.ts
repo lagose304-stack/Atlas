@@ -75,7 +75,8 @@ export const editor2VersionSummarySchema = z.strictObject({
   source: z.enum(['draft', 'version', 'empty']),
   actorId: z.number().int().nullable(),
   createdAt: isoDateSchema,
-  isPublished: z.boolean(),
+  // El LEFT JOIN devuelve null cuando la página conserva versiones sin publicación activa.
+  isPublished: z.boolean().nullable().transform(value => value ?? false),
 });
 
 export const editor2PublicationRecordSchema = z.strictObject({

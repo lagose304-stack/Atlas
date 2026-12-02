@@ -62,10 +62,16 @@ export function readGridTracks(grid: HTMLElement) {
 }
 
 type Axis = ReturnType<typeof makeAxis>;
-const referenceMarks = new Set<number>(GRID_REFERENCE_MARKS);
+const referenceLines = new Set<number>(GRID_REFERENCE_MARKS.map(mark => mark === 1 ? 1 : mark + 1));
 
-export function gridLinePosition(axis: Axis, line: number) {
+function gridLinePosition(axis: Axis, line: number) {
   return axis.padding + axis.start(line - 1);
+}
+
+export function gridReferencePosition(axis: Axis, mark: number, lastColumn = false) {
+  // El 1 señala el inicio. Los demás números cierran el grupo de celdas.
+  if (lastColumn) return Math.min(axis.extent, axis.padding + axis.end(mark - 1));
+  return gridLinePosition(axis, mark === 1 ? 1 : mark + 1);
 }
 
 function guideGradient(axis: Axis, direction: 'right' | 'bottom', max: number) {
@@ -74,10 +80,10 @@ function guideGradient(axis: Axis, direction: 'right' | 'bottom', max: number) {
   for (let line = 1; line <= max; line++) {
     const start = gridLinePosition(axis, line);
     if (start >= axis.extent) break;
-    if (line === GRID_DOTTED_MARK) continue;
+    if (line === GRID_DOTTED_MARK + 1) continue;
     const end = Math.min(start + 1, axis.extent);
     if (start < previousEnd || end <= start) continue;
-    const color = referenceMarks.has(line) ? '--e2-guide-reference' : '--e2-guide-line';
+    const color = referenceLines.has(line) ? '--e2-guide-reference' : '--e2-guide-line';
     stops.push(`transparent ${start}px`, `var(${color}) ${start}px ${end}px`, `transparent ${end}px`);
     previousEnd = end;
   }

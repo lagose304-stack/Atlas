@@ -13,6 +13,7 @@ const catalogState = vi.hoisted(() => ({
   temas: [] as Array<{ id: number; nombre: string; parcial: string; sort_order: number | null }>,
   subtemas: [] as Array<{ id: number; nombre: string; tema_id: number; sort_order: number | null }>,
 }));
+const goBack = vi.hoisted(() => vi.fn());
 
 vi.mock('../services/catalogIndex', () => ({
   loadCatalog: vi.fn(async () => ({
@@ -46,9 +47,8 @@ vi.mock('../components/Editor2Canvas', () => ({
 
 vi.mock('../../components/Header', () => ({ default: () => null }));
 vi.mock('../../components/Footer', () => ({ default: () => null }));
-vi.mock('../../components/BackButton', () => ({ default: () => null }));
 vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 1 } }) }));
-vi.mock('../../hooks/useSmartBackNavigation', () => ({ useSmartBackNavigation: () => vi.fn() }));
+vi.mock('../../hooks/useSmartBackNavigation', () => ({ useSmartBackNavigation: () => goBack }));
 
 function installMemoryStorage(): void {
   const data = new Map<string, string>();
@@ -155,6 +155,7 @@ describe('Editor2Workspace', () => {
     useEditor2Store.getState().reset();
     sessionStorage.clear();
     vi.mocked(editor2Api.saveDraft).mockReset();
+    goBack.mockClear();
     catalogState.temas = [];
     catalogState.subtemas = [];
   });
@@ -174,6 +175,52 @@ describe('Editor2Workspace', () => {
     expect(await screen.findByTestId('canvas')).toHaveTextContent('Lienzo de home');
     expect(screen.getByRole('button', { name: 'Deshacer' })).toBeDisabled();
     expect(screen.getByRole('status')).toHaveTextContent('Borrador al día');
+  });
+
+  it('regresa directamente cuando no hay cambios pendientes', async () => {
+    renderEditor2('/editor-paginas-v2/p/home');
+    await screen.findByTestId('canvas');
+    fireEvent.click(screen.getByRole('button', { name: 'Regresar' }));
+    expect(goBack).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('permite cancelar la salida y solo regresa tras guardar correctamente', async () => {
+    renderEditor2('/editor-paginas-v2/p/home');
+    await screen.findByTestId('canvas');
+    act(() => useEditor2Store.getState().insertBlock(createPlacedBlock(createNestedCanvasNode())));
+    const current = useEditor2Store.getState().doc!;
+    vi.mocked(editor2Api.saveDraft).mockRejectedValueOnce(new Error('Sin conexión')).mockResolvedValueOnce({
+      pageKey: 'home', doc: current, baseVersionId: null, actorId: 1, updatedAt: '2026-12-01T12:00:01Z',
+    });
+
+    const back = screen.getByRole('button', { name: 'Regresar' });
+    back.focus();
+    fireEvent.click(back);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(back).toHaveFocus();
+    expect(goBack).not.toHaveBeenCalled();
+    expect(editor2Api.saveDraft).not.toHaveBeenCalled();
+
+    fireEvent.click(back);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar y salir' }));
+    expect(await screen.findByText(/No se pudieron guardar los cambios/)).toBeInTheDocument();
+    expect(goBack).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar y salir' }));
+    await waitFor(() => expect(goBack).toHaveBeenCalledOnce());
+  });
+
+  it('descarta la copia pendiente de esta página al salir sin guardar', async () => {
+    renderEditor2('/editor-paginas-v2/p/home');
+    await screen.findByTestId('canvas');
+    act(() => useEditor2Store.getState().insertBlock(createPlacedBlock(createNestedCanvasNode())));
+    const key = 'atlas:editor2:pending:1:home';
+    expect(sessionStorage.getItem(key)).not.toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'Ver índice' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Salir sin guardar' }));
+    expect(screen.getByTestId('location').textContent).toBe('/editor-paginas-v2');
+    expect(sessionStorage.getItem(key)).toBeNull();
+    expect(editor2Api.saveDraft).not.toHaveBeenCalled();
   });
 
   it('alterna entre edición y vista previa con el mismo documento', async () => {

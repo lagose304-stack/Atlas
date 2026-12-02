@@ -241,7 +241,7 @@ function commit(state: Editor2State, nextDoc: CanvasDoc): Partial<Editor2State> 
   return {
     doc: parsed.data,
     dirty: true,
-    saveState: 'idle',
+    saveState: state.saveState === 'saving' ? 'saving' : 'idle',
     lastError: null,
     history: [...state.history, state.doc].filter((item): item is CanvasDoc => item !== null).slice(-EDITOR2_HISTORY_LIMIT),
     future: [],
@@ -356,7 +356,7 @@ export const useEditor2Store = create<Editor2State>((set, get) => ({
       return {
         doc: parsed.data,
         dirty: true,
-        saveState: 'idle',
+        saveState: state.saveState === 'saving' ? 'saving' : 'idle',
         lastError: null,
         history: [...state.history, state.doc].slice(-EDITOR2_HISTORY_LIMIT),
         future: [],
@@ -470,7 +470,7 @@ export const useEditor2Store = create<Editor2State>((set, get) => ({
         history: state.history.slice(0, -1),
         future: [state.doc, ...state.future].slice(0, EDITOR2_HISTORY_LIMIT),
         dirty: true,
-        saveState: 'idle',
+        saveState: state.saveState === 'saving' ? 'saving' : 'idle',
         lastError: null,
         puckRevision: state.puckRevision + 1,
       };
@@ -485,7 +485,7 @@ export const useEditor2Store = create<Editor2State>((set, get) => ({
         history: [...state.history, state.doc].slice(-EDITOR2_HISTORY_LIMIT),
         future: state.future.slice(1),
         dirty: true,
-        saveState: 'idle',
+        saveState: state.saveState === 'saving' ? 'saving' : 'idle',
         lastError: null,
         puckRevision: state.puckRevision + 1,
       };

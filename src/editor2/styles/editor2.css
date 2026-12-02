@@ -1306,6 +1306,12 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  flex: 1 1 180px;
+}
+
+.e2-studio-header__back {
+  flex: none;
+  min-block-size: 44px;
 }
 
 .e2-studio-header__title-row {
@@ -1322,6 +1328,7 @@
   font-weight: 800;
   line-height: 1.15;
   letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }
 
 .e2-studio-header__kind {
@@ -2269,12 +2276,13 @@
 .e2-puck-shell .e2-canvas-stage--editing .e2-slot-grid[data-e2-grid-numbered] {
   inline-size: auto;
   margin-block-start: 18px;
-  margin-inline-start: 24px;
+  margin-inline: 24px;
 }
 
 .e2-puck-shell .e2-canvas-stage--editing .e2-slot-grid > .e2-grid-ruler {
   position: absolute;
   inset: 0;
+  border-inline-end: 1px solid var(--e2-guide-reference);
   isolation: isolate;
   opacity: 1;
   pointer-events: none;
@@ -2310,11 +2318,11 @@
   transform: none;
 }
 .e2-grid-ruler > [data-axis="column"][data-mark="48"] {
-  transform: translateX(-100%);
+  inset-inline: auto 0;
+  transform: none;
 }
 .e2-grid-ruler > [data-axis="row"] {
-  inset: var(--e2-guide-position) calc(100% + 2px) auto auto;
-  transform: translateY(-50%);
+  inset: min(calc(var(--e2-guide-position) - 0.5em - 2px), calc(100% - 1em - 4px)) calc(100% + 2px) auto auto;
 }
 .e2-grid-ruler > [data-mark="24"] {
   color: var(--e2-accent-strong);
@@ -3604,6 +3612,9 @@
   isolation: isolate;
   background: var(--e2-panel);
   overflow-x: auto;
+  /* El desplazamiento vertical corresponde a la página. Una barra en el
+     lienzo cambia el ancho de las columnas y vuelve a calcular las guías. */
+  overflow-y: hidden;
 }
 .e2-canvas-stage--editing .e2-canvas-root {
   min-inline-size: 800px;

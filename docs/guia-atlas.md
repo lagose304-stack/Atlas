@@ -66,6 +66,8 @@ La guía es un índice de investigación, no una afirmación de que todos los m�
 
 **Bordes en teléfono.** Los bloques del Editor 2.0 ocupan el ancho visible de borde a borde. La separación del contenido respecto al borde proviene del relleno de cada componente. La regla se aplica a la página publicada y a la vista previa de teléfono.
 
+**Regresar desde el Editor 2.0.** El primer control del encabezado vuelve a la pantalla anterior o al índice del editor si se entró por un enlace directo. Si hay cambios pendientes, Regresar, los enlaces del encabezado y el atajo de búsqueda del índice permiten guardar el borrador, salir descartando la copia pendiente de la pestaña o cancelar. Un fallo de guardado mantiene abierto el editor.
+
 **Paleta de texto del Editor 2.0.** El control de color ofrece tonos del tema y colores estándar. «Más colores…» abre el selector nativo del navegador. La paleta se comparte entre el color de títulos, párrafos y viñetas, el color y resaltado por palabra, el texto del tema y los colores de botones, insignias, cabeceras, pestañas, acordeones y el carrusel de pruebas. «Automático» restaura el color heredado cuando el bloque o fragmento permite herencia. Los colores explícitos se guardan con el mismo formato hexadecimal que los documentos anteriores.
 
 **Ventana de vista previa del Editor 2.0.** La página pública se monta en un iframe del mismo origen y recibe el borrador en memoria. La cabecera, el contenido y el pie usan el ancho real del iframe. El iframe ocupa toda la ventana y se ajusta automáticamente al redimensionarla. El botón flotante «Volver a editar» aparece solo en la vista previa, en la esquina inferior derecha. El iframe usa la vista anónima y excluye sus visitas de las estadísticas.
