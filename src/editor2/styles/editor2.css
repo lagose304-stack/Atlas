@@ -5997,6 +5997,68 @@
   flex-direction: column;
   gap: 8px;
 }
+
+.e2-template-drawer {
+  width: min(100%, 460px);
+}
+
+.e2-template-catalog {
+  display: grid;
+  gap: 20px;
+}
+
+.e2-template-catalog__item {
+  min-width: 0;
+  border: 1px solid var(--e2-line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--e2-panel);
+}
+
+.e2-template-preview {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 2.15;
+  background: var(--e2-soft);
+  border-bottom: 1px solid var(--e2-line);
+}
+
+.e2-template-preview__canvas {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 250%;
+  transform: scale(0.4);
+  transform-origin: top left;
+}
+
+.e2-template-preview:not(:has(img)) .e2-template-preview__canvas {
+  top: 50%;
+  transform: scale(0.4) translateY(-50%);
+}
+
+.e2-template-preview__canvas .e2-canvas-root {
+  padding: 14px;
+}
+
+.e2-template-catalog__details {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+}
+
+.e2-template-catalog__details strong {
+  font-family: Fraunces, Georgia, serif;
+  font-size: 1.125rem;
+  line-height: 1.2;
+}
+
+.e2-template-catalog__details .e2-button {
+  flex: none;
+  min-height: 44px;
+  align-self: center;
+}
 .e2-template-card {
   display: flex;
   align-items: center;

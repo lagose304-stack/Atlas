@@ -266,7 +266,7 @@ const RealPageDraftViewer: React.FC<RealPageDraftViewerProps> = ({
   };
 
   return (
-    <div style={styles.page}>
+    <div className="atlas-legacy-preview" style={styles.page}>
       {/* ─── BANNER FLOTANTE SUPERIOR DE VISTA PREVIA ─── */}
       <div style={{
         position: 'sticky',
@@ -338,7 +338,7 @@ const RealPageDraftViewer: React.FC<RealPageDraftViewerProps> = ({
 
         {selection.kind === 'subtema' ? (
           /* ─── DISEÑO 100% IDÉNTICO AL OFICIAL DE PLACAS_SUBTEMA ─── */
-          <section style={styles.section}>
+          <section className="atlas-study-card" style={styles.section}>
             <div style={styles.sectionHeader}>
               <div style={styles.galleryIcon}><Images size={25} /></div>
               <div style={styles.sectionTitleWrap}>
@@ -527,7 +527,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   main: {
     flex: 1,
-    padding: 'clamp(16px, 3vw, 40px) clamp(14px, 3.5vw, 48px)',
+    padding: 'clamp(16px, 3vw, 40px) var(--atlas-main-inline-padding, clamp(14px, 3.5vw, 48px))',
     maxWidth: '1440px',
     width: '100%',
     margin: '0 auto',
@@ -537,7 +537,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   section: {
     background: 'rgba(255,255,255,.74)',
-    padding: 'clamp(18px, 3vw, 30px)',
+    padding: 'var(--atlas-study-card-padding, clamp(18px, 3vw, 30px))',
     boxShadow: '0 18px 46px rgba(23,65,101,.08)',
     border: '1px solid rgba(195,216,232,.88)',
     borderRadius: '26px',

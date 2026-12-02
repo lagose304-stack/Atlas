@@ -260,10 +260,10 @@ const StandardSubtemas: React.FC = () => {
   const handleGoBack = useSmartBackNavigation('/');
 
   return (
-    <div className="atlas-temario-typography" style={styles.container}>
+    <div className="atlas-study-page atlas-temario-typography" style={styles.container}>
       <Header />
 
-      <main style={styles.main}>
+      <main className="atlas-study-main" style={styles.main}>
         <BackButton onClick={handleGoBack} />
 
         {loadError ? (
@@ -284,7 +284,7 @@ const StandardSubtemas: React.FC = () => {
             </div>
           </section>
         ) : (
-          <section style={styles.card}>
+          <section className="atlas-study-card" style={styles.card}>
             {/* Encabezado del tema */}
             <div style={styles.temaHeader}>
               {tema?.logo_url && !temaLogoFailed && (
@@ -518,7 +518,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     margin: '0 auto',
     boxSizing: 'border-box',
     display: 'flex', flexDirection: 'column',
-    padding: 'clamp(18px, 3vw, 34px) 14px 48px',
+    padding: 'clamp(18px, 3vw, 34px) var(--atlas-main-inline-padding, 14px) 48px',
     gap: '16px',
   },
   backButton: {
@@ -543,7 +543,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     width: '100%',
     background: 'rgba(255,255,255,.74)',
     borderRadius: '26px',
-    padding: 'clamp(18px, 3vw, 30px)',
+    padding: 'var(--atlas-study-card-padding, clamp(18px, 3vw, 30px))',
     boxShadow: '0 18px 46px rgba(23,65,101,.08)',
     border: '1px solid rgba(195,216,232,.88)',
     boxSizing: 'border-box',

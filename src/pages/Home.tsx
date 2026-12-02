@@ -25,15 +25,13 @@ import Editor2PublicSlot from '../editor2/public/Editor2PublicSlot';
 import { OPEN_HEADER_SEARCH_EVENT } from '../constants/uiEvents';
 import type { ContentBlock } from '../types/contentBlocks';
 import { getRenderableBlocks } from '../services/contentPublication';
-import bombillaIcon from '../assets/icons/bombilla.ico';
 import ChristmasCountdown from '../components/ChristmasCountdown';
 import WeeklyHistologyFacts from '../components/WeeklyHistologyFacts';
 import '../styles/home.css';
 
 const Home: React.FC = () => {
-  const [contentBlocks, setContentBlocks] = useState<ContentBlock[]>([]);
-  const [showDeviceTip, setShowDeviceTip] = useState(false);
-  const [isDeviceTipLeaving, setIsDeviceTipLeaving] = useState(false);
+  const [contentBlocks, setContentBlocks] = useState<ContentBlock[] | null>(null);
+  const [hasEditor2Publication, setHasEditor2Publication] = useState<boolean | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -45,6 +43,7 @@ const Home: React.FC = () => {
         }
       } catch (error) {
         console.error('Error fetching home content blocks:', error);
+        if (isMounted) setContentBlocks([]);
       } finally {
         if (isMounted) {
           window.dispatchEvent(new CustomEvent('atlas:page-ready'));
@@ -58,81 +57,14 @@ const Home: React.FC = () => {
     };
   }, []);
 
-  useEffect(() => {
-    const mediaQuery = window.matchMedia('(max-width: 640px)');
-
-    const syncDeviceTipVisibility = () => {
-      const isPhoneViewport = mediaQuery.matches;
-      setShowDeviceTip(isPhoneViewport);
-      setIsDeviceTipLeaving(false);
-    };
-
-    syncDeviceTipVisibility();
-    mediaQuery.addEventListener('change', syncDeviceTipVisibility);
-
-    return () => {
-      mediaQuery.removeEventListener('change', syncDeviceTipVisibility);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!showDeviceTip) {
-      return;
-    }
-
-    let exitTimer: number | undefined;
-
-    const hideTimer = window.setTimeout(() => {
-      setIsDeviceTipLeaving(true);
-      exitTimer = window.setTimeout(() => {
-        setShowDeviceTip(false);
-      }, 360);
-    }, 3000);
-
-    return () => {
-      window.clearTimeout(hideTimer);
-      if (typeof exitTimer === 'number') {
-        window.clearTimeout(exitTimer);
-      }
-    };
-  }, [showDeviceTip]);
-
-  const featuredPublication = contentBlocks.find(block => block.block_type === 'exam_week') ??
-    contentBlocks.find(block => block.block_type === 'weekly_publication');
-  const weeklyFacts = contentBlocks.filter(block => block.block_type === 'weekly_histology_facts');
-  const otherBlocks = contentBlocks.filter(block => block !== featuredPublication && block.block_type !== 'weekly_histology_facts');
+  const featuredPublication = contentBlocks?.find(block => block.block_type === 'exam_week') ??
+    contentBlocks?.find(block => block.block_type === 'weekly_publication');
+  const weeklyFacts = contentBlocks?.filter(block => block.block_type === 'weekly_histology_facts') ?? [];
+  const otherBlocks = contentBlocks?.filter(block => block !== featuredPublication && block.block_type !== 'weekly_histology_facts') ?? [];
 
   return (
     <div className="atlas-home-page">
       <Header />
-
-      {showDeviceTip && (
-        <aside
-          className={`home-device-tip ${isDeviceTipLeaving ? 'home-device-tip-leaving' : 'home-device-tip-entering'}`}
-          role="status"
-          aria-live="polite"
-          aria-label="Sugerencia de uso del sitio"
-        >
-          <div className="home-device-tip-float">
-            <div className="home-device-tip-header">
-              <div className="home-device-tip-lamp" aria-hidden="true">
-                <img className="home-device-tip-lamp-icon" src={bombillaIcon} alt="" aria-hidden="true" />
-              </div>
-              <div className="home-device-tip-eyebrow">Sugerencia</div>
-            </div>
-
-            <div className="home-device-tip-content">
-              <p className="home-device-tip-text">
-                Se recomienda utilizar en computadoras, tablets o iPads.
-              </p>
-            </div>
-
-            <div className="home-device-tip-progress" aria-hidden="true">
-              <div className="home-device-tip-progress-bar" />
-            </div>
-          </div>
-        </aside>
-      )}
 
       <main className="atlas-home-main public-editor-main has-editor-content">
         <h1
@@ -156,7 +88,8 @@ const Home: React.FC = () => {
           pageKey="home"
           className="home-weekly-publication home-reveal"
           ariaLabel="Contenido principal"
-          fallback={
+          onResolved={setHasEditor2Publication}
+          fallback={hasEditor2Publication === false && contentBlocks !== null ? (
             <>
               {featuredPublication && (
                 <section className="home-weekly-publication home-reveal" aria-label="Publicación destacada">
@@ -173,7 +106,7 @@ const Home: React.FC = () => {
                 </section>
               )}
             </>
-          }
+          ) : null}
         />
 
         <ChristmasCountdown />

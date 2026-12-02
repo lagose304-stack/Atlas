@@ -1,416 +1,337 @@
+import { getCloudinaryImageUrl } from '../../services/cloudinaryImages';
 import {
-  createAccordionBlock,
   createBadgeBlock,
   createBoxBlock,
   createButtonBlock,
-  createCalloutBlock,
+  createDividerBlock,
   createHeadingBlock,
   createIconBlock,
   createImageBlock,
+  createLayoutIntent,
   createLeafPlacedBlock,
   createNestedCanvasNode,
-  createPlacedBlock,
   createTableBlock,
   createTextBlock,
+  EDITOR2_DEFAULT_IMAGE_SRC,
 } from './defaults';
-import type { NestedCanvasNode, PlacedBlock } from './schema';
+import type { BlockStyle, BoxChildPlacedBlock, LeafPlacedBlock, NestedCanvasNode, PlacedBlock, TextAppearance } from './schema';
+
+type Media = 'thumbnail';
+type SectionChild = NestedCanvasNode['slots']['children'][number];
 
 export type AtlasSectionTemplate = {
   id: string;
   name: string;
   category: 'Portadas' | 'Fundamentos' | 'Laboratorio';
   description: string;
-  build: () => PlacedBlock;
+  build: (media?: Media) => PlacedBlock;
 };
 
-/**
- * Catálogo inicial de 8 plantillas de sección 100 % editables construidas con
- * bloques componibles de Editor 2.0 (equivalentes editables a las plantillas del editor v1).
- */
+const white = '#ffffff';
+
+const slide = { ink: '#3b2a78', accent: '#5a3f8f', tint: '#f7edf7', line: '#dbc9e6' };
+const sky = { ink: '#0b365d', accent: '#0369a1', tint: '#eef8ff', line: '#badbed' };
+const indigo = { ink: '#272158', accent: '#4338ca', tint: '#f6f5ff', line: '#d0cff5' };
+const green = { ink: '#16472f', accent: '#047857', tint: '#edf9f3', line: '#b7dfca' };
+const rose = { ink: '#621d4b', accent: '#982b6c', tint: '#fcf0f7', line: '#ecc6df' };
+const amber = { ink: '#623907', accent: '#92510f', tint: '#fff7e6', line: '#edd3a1' };
+
+type Palette = typeof sky;
+
+const platesBase = new URL('/placas/', EDITOR2_DEFAULT_IMAGE_SRC);
+const plates = {
+  cuboidal: new URL('Epitelios/Epitelio_Cubico_Simple/1787966670933_cess.webp', platesBase).href,
+  columnar: new URL('Epitelios/Cilindrico_Simple/vaoc52z9t6vsry0sxln2.webp', platesBase).href,
+  stratified: new URL('Epitelios/Epitelio_Plano_Estratificado_No_Queratinizado/eilbats6yveukwziagkv.webp', platesBase).href,
+};
+
+function heading(text: string, color: string, size = 30, options: Pick<TextAppearance, 'font' | 'align'> = {}) {
+  const block = createHeadingBlock({ level: size >= 25 ? 2 : 3, text });
+  block.props.appearance = { bold: true, color, lineHeight: 1.16, letterSpacing: -0.8, ...options };
+  block.props.style = {
+    textSize: size,
+    responsive: { mobile: { textSize: Math.min(size, 28) }, tablet: { textSize: Math.min(size, 34) } },
+  };
+  return createLeafPlacedBlock(block);
+}
+
+function paragraph(text: string, options: TextAppearance = {}) {
+  const block = createTextBlock({ text });
+  block.props.appearance = { color: '#334155', lineHeight: 1.58, ...options };
+  block.props.style = { textSize: 15 };
+  return createLeafPlacedBlock(block);
+}
+
+function badge(text: string, palette: Palette, icon?: string, variant: 'soft' | 'solid' | 'swatch' = 'soft') {
+  return createLeafPlacedBlock(createBadgeBlock({ text, color: palette.accent, variant, icon }));
+}
+
+function action(label: string, href: string, palette: Palette, icon: string, variant: 'solid' | 'soft' | 'outline') {
+  const block = createButtonBlock({ label, href, variant, color: palette.accent });
+  block.props.icon = icon;
+  return createLeafPlacedBlock(block);
+}
+
+function plate(src: string, label: string, palette: Palette, media?: Media, aspect: '4/3' | '16/9' = '4/3') {
+  const block = createImageBlock({
+    src: media ? getCloudinaryImageUrl(src, 'thumb') : src,
+    alt: label,
+    fit: 'cover',
+    zoom: true,
+  });
+  block.props.media = { aspect, radius: 8, stageBackground: palette.tint, showCaption: false };
+  block.props.style = {
+    background: { type: 'solid', color: white },
+    border: { width: 1, style: 'solid', color: palette.line },
+    padding: { mode: 'uniform', value: 5 },
+    radius: { mode: 'uniform', value: 12 },
+  };
+  return createLeafPlacedBlock(block);
+}
+
+function group(children: BoxChildPlacedBlock[], style: BlockStyle = {}): SectionChild {
+  return {
+    block: createBoxBlock({ gap: 'sm', style: { flow: { direction: 'column' }, ...style }, children }),
+    layout: createLayoutIntent(),
+  };
+}
+
+function panel(palette: Palette, children: BoxChildPlacedBlock[], background = white, padding = 16, flow?: BlockStyle['flow']) {
+  return group(children, {
+    background: { type: 'solid', color: background },
+    border: { width: 1, style: 'solid', color: palette.line },
+    radius: { mode: 'uniform', value: 14 },
+    padding: { mode: 'uniform', value: padding },
+    ...(flow && { flow }),
+  });
+}
+
+// Deja una columna de la cuadrícula como separación entre paneles.
+function row(...columns: SectionChild[]): SectionChild[] {
+  const gap = 0.5;
+  const span = (24 - gap * (columns.length - 1)) / columns.length;
+  return columns.map((column, index) => {
+    const start = 1 + Math.round(index * (span + gap) * 2) / 2;
+    const end = 1 + Math.round(((index + 1) * span + index * gap) * 2) / 2;
+    return { ...column, layout: { base: { span: end - start, start } } };
+  });
+}
+
+function section(palette: Palette, children: SectionChild[], background = palette.tint, style?: BlockStyle): PlacedBlock {
+  const block: NestedCanvasNode = createNestedCanvasNode({ gap: 'md' });
+  block.props.style = {
+    background: { type: 'solid', color: background },
+    border: { width: 1, style: 'solid', color: palette.line },
+    radius: { mode: 'uniform', value: 22 },
+    padding: { mode: 'uniform', value: 24 },
+    responsive: { mobile: { gap: 'sm' } },
+    ...style,
+  };
+  block.slots.children = children;
+  return { block, layout: createLayoutIntent() };
+}
+
+function header(title: string, description: string, palette: Palette) {
+  return group([
+    heading(title, palette.ink),
+    paragraph(description),
+  ], { padding: { mode: 'custom', b: 10 } });
+}
+
+function accentRule(color: string, padding = 0) {
+  const block = createDividerBlock({ orientation: 'horizontal', color, thickness: 2 });
+  if (padding) block.props.style = { padding: { mode: 'axis', x: 0, y: padding } };
+  return createLeafPlacedBlock(block);
+}
+
+function feature(palette: Palette, title: string, icon: string, lead: string, items: string) {
+  return panel(palette, [
+    badge(title, palette, icon, 'solid'),
+    heading(lead, palette.ink, 19),
+    paragraph(items, { bullets: true, bulletStyle: 'check', bulletColor: palette.accent }),
+  ], palette.tint);
+}
+
+function tissueRow(palette: Palette, label: string, title: string, description: string) {
+  const children: LeafPlacedBlock[] = [badge(label, palette, 'layers'), heading(title, palette.ink, 20)];
+  const labelColumn = createBoxBlock({
+    gap: 'sm',
+    style: { flow: { direction: 'column' } },
+  });
+  const copy = paragraph(description);
+  copy.layout.base.flexSize = 'fill';
+  return panel(palette, [
+    {
+      block: { ...labelColumn, props: { ...labelColumn.props, boxDepth: 1 }, slots: { children } },
+      layout: { base: { span: 8, flexSize: 'fixed', widthPx: 250 } },
+    },
+    copy,
+  ], white, 16, { direction: 'row', align: 'center' });
+}
+
 export const ATLAS_SECTION_TEMPLATES: readonly AtlasSectionTemplate[] = [
   {
-    id: 'weekly-publication',
+    id: 'publicacion-semanal',
     name: 'Publicación semanal',
     category: 'Portadas',
-    description: 'Portada editorial con degradado suave, insignia de semana, micrografía y accesos a temas.',
-    build: () => {
-      const badge = createBadgeBlock({
-        text: 'Publicación de la semana',
-        variant: 'soft',
-        color: '#0284c7',
-        icon: 'calendar',
-      });
-      const title = createHeadingBlock({ level: 1, text: 'Tejidos destacados de la semana' });
-      const intro = createTextBlock({
-        text: 'Explora las placas seleccionadas para el repaso de esta semana y practica con los señalados.',
-      });
-      const btn1 = createButtonBlock({ label: 'Ver Temario', href: '/temario', variant: 'gradient', color: '#0284c7' });
-      btn1.props.icon = 'book-open';
-      const btn2 = createButtonBlock({ label: 'Evaluaciones', href: '/evaluaciones', variant: 'outline', color: '#0284c7' });
-      btn2.props.icon = 'graduation-cap';
-
-      const img = createImageBlock({
-        alt: 'Placa destacada de la semana',
-        caption: 'Micrografía destacada — haz clic para ampliar.',
-        fit: 'cover',
-        zoom: true,
-      });
-      img.props.media = {
-        aspect: '4/3',
-        radius: 16,
-        overlayBadge: 'H&E · 40×',
-        overlayPosition: 'tl',
-      };
-
-      const leftCol = createBoxBlock({
-        gap: 'sm',
-        style: { background: { type: 'none' }, padding: { mode: 'uniform', value: 8 } },
-        children: [
-          createLeafPlacedBlock(badge, 24),
-          createLeafPlacedBlock(title, 24),
-          createLeafPlacedBlock(intro, 24),
-          createLeafPlacedBlock(btn1, 12),
-          createLeafPlacedBlock(btn2, 12),
-        ],
-      });
-
-      const section = createNestedCanvasNode({ gap: 'lg' });
-      section.props.style = {
-        background: {
-          type: 'gradient',
-          gradient: { kind: 'linear', angle: 135, stops: ['#f0f9ff', '#e0f2fe'] },
-        },
-        border: { width: 1, style: 'solid', color: '#bae6fd', sides: 'all' },
-        radius: { mode: 'uniform', value: 20 },
-        padding: { mode: 'uniform', value: 24 },
-        shadow: 'soft',
-      };
-      section.slots.children.push(
-        { block: leftCol, layout: { base: { span: 13, verticalAlign: 'center' } } },
-        { block: img, layout: { base: { span: 11, verticalAlign: 'center' } } },
-      );
-      return createPlacedBlock(section);
-    },
+    description: 'Temario destacado y placa de la semana, con el marco de lámina del original.',
+    build: (media) => section(slide, row(
+      panel(slide, [
+        badge('En el laboratorio', slide, 'calendar'),
+        heading('Temas de la semana', slide.ink, 42, { font: 'Fraunces' }),
+        accentRule(slide.line),
+        action('Explorar el temario', '/temario', slide, 'book-open', 'soft'),
+        action('Practicar identificación', '/evaluaciones', slide, 'microscope', 'outline'),
+      ], '#fcf7fb', 22),
+      panel(slide, [
+        badge('Placa de la semana', slide, 'microscope', 'solid'),
+        plate(plates.cuboidal, 'Epitelio cúbico simple', slide, media, '16/9'),
+        paragraph('Epitelio cúbico simple', { color: slide.ink, bold: true }),
+      ], '#eaf4f6', 14),
+    )),
   },
   {
-    id: 'exam-week',
+    id: 'semana-examenes',
     name: 'Semana de exámenes',
     category: 'Portadas',
-    description: 'Bloque destacado de parcial con icono académico, aviso y botones directos a pruebas.',
-    build: () => {
-      const icon = createIconBlock({ name: 'graduation-cap', size: 36, color: '#6d28d9', frame: 'circle', align: 'center' });
-      const badge = createBadgeBlock({ text: 'Parcial en curso', variant: 'solid', color: '#6d28d9', align: 'center' });
-      const title = createHeadingBlock({ level: 2, text: 'Semana de exámenes · Repaso intensivo' });
-      title.props.appearance = { align: 'center' };
-      const desc = createTextBlock({
-        text: 'Repasa las placas clave, compara estructuras similares y pon a prueba tu identificación antes del examen.',
-      });
-      desc.props.appearance = { align: 'center' };
-      const btn = createButtonBlock({
-        label: 'Ir a Evaluaciones',
-        href: '/evaluaciones',
-        variant: 'pill',
-        color: '#6d28d9',
-      });
-      btn.props.icon = 'clipboard-list';
-      btn.props.align = 'center';
-
-      const section = createNestedCanvasNode({ gap: 'md' });
-      section.props.style = {
-        background: {
-          type: 'gradient',
-          gradient: { kind: 'linear', angle: 135, stops: ['#faf5ff', '#f0f9ff'] },
-        },
-        border: { width: 4, style: 'solid', color: '#6d28d9', sides: 'top' },
-        radius: { mode: 'uniform', value: 18 },
-        padding: { mode: 'uniform', value: 28 },
-        shadow: 'medium',
-      };
-      section.slots.children.push(
-        createLeafPlacedBlock(icon, 24),
-        createLeafPlacedBlock(badge, 24),
-        createLeafPlacedBlock(title, 24),
-        createLeafPlacedBlock(desc, 24),
-        { block: btn, layout: { base: { span: 8, start: 9 } } },
-      );
-      return createPlacedBlock(section);
-    },
+    description: 'Banner de parcial con accesos rápidos y un panel de repaso.',
+    build: () => section(sky, row(
+      panel(sky, [
+        badge('Periodo de evaluaciones', sky, 'calendar'),
+        heading('Semana de exámenes', sky.ink, 38),
+        heading('Primer parcial', sky.accent, 22),
+        paragraph('Repasa los conceptos clave y practica la identificación de las estructuras del laboratorio.'),
+        action('Repasar temario', '/temario?parcial=primer', sky, 'book-open', 'solid'),
+      ], white, 22),
+      panel(sky, [
+        createLeafPlacedBlock(createIconBlock({ name: 'graduation-cap', size: 44, color: sky.accent, bgColor: white, frame: 'rounded' })),
+        heading('Estación de repaso', sky.ink, 24),
+        paragraph('Arquitectura del tejido\nRasgos de identificación\nPráctica con láminas', { numbered: true, bulletColor: sky.accent }),
+        action('Ver evaluaciones', '/evaluaciones', sky, 'clipboard-list', 'outline'),
+      ], '#dceefa', 22),
+    ), '#e5f2fc'),
   },
   {
-    id: 'histology-generalities',
+    id: 'generalidades-tejido',
     name: 'Generalidades del tejido',
     category: 'Fundamentos',
-    description: 'Introducción, micrografía con etiqueta superpuesta y consejo de laboratorio.',
-    build: () => {
-      const badge = createBadgeBlock({ text: 'Generalidades', variant: 'soft', color: '#0284c7', icon: 'microscope' });
-      const title = createHeadingBlock({ level: 2, text: 'Generalidades del tejido' });
-      const intro = createTextBlock({
-        text: 'Describe aquí el origen embrionario, la organización celular general y la idea clave para reconocerlo al microscopio.',
-      });
-      const tip = createCalloutBlock({
-        tone: 'tip',
-        title: 'Consejo de laboratorio',
-        text: 'Observa primero a bajo aumento (4×–10×) para orientar la arquitectura antes de buscar detalles celulares.',
-      });
-
-      const img = createImageBlock({
-        alt: 'Micrografía de referencia',
-        caption: 'Vista panorámica representativa',
-        fit: 'cover',
-        zoom: true,
-      });
-      img.props.media = {
-        aspect: '4/3',
-        radius: 14,
-        overlayBadge: 'H&E · 10×',
-        overlayPosition: 'tr',
-      };
-
-      const leftBox = createBoxBlock({
-        gap: 'sm',
-        style: { background: { type: 'none' }, padding: { mode: 'uniform', value: 4 } },
-        children: [
-          createLeafPlacedBlock(badge, 24),
-          createLeafPlacedBlock(title, 24),
-          createLeafPlacedBlock(intro, 24),
-          createLeafPlacedBlock(tip, 24),
-        ],
-      });
-
-      const section = createNestedCanvasNode({ gap: 'md' });
-      section.props.style = {
-        background: { type: 'solid', color: '#ffffff' },
-        border: { width: 1, style: 'solid', color: '#dbe7f3', sides: 'all' },
-        radius: { mode: 'uniform', value: 18 },
-        padding: { mode: 'uniform', value: 22 },
-        shadow: 'soft',
-      };
-      section.slots.children.push(
-        { block: leftBox, layout: { base: { span: 13, verticalAlign: 'center' } } },
-        { block: img, layout: { base: { span: 11, verticalAlign: 'center' } } },
-      );
-      return createPlacedBlock(section);
-    },
+    description: 'Introducción, micrografía central e idea clave en tres paneles.',
+    build: (media) => section(indigo, [
+      ...row(
+        group([
+          badge('Fundamentos', indigo, 'book-open'),
+          heading('Epitelio cilíndrico simple', indigo.ink),
+          paragraph('Una capa de células altas reviste superficies donde predominan la absorción y la secreción.'),
+        ]),
+        group([
+          plate(plates.columnar, 'Epitelio cilíndrico simple', indigo, media),
+          paragraph('Micrografía de referencia', { color: indigo.ink, bold: true }),
+        ]),
+        panel(indigo, [
+          badge('Idea clave', indigo, 'layers', 'solid'),
+          heading('La forma orienta', indigo.ink, 21),
+          paragraph('Busca núcleos ovalados hacia la base y confirma que las células llegan hasta la superficie libre.'),
+        ], indigo.tint),
+      ),
+      accentRule(indigo.line, 8),
+      panel(indigo, [
+        badge('Consejo de laboratorio', indigo, 'microscope'),
+        paragraph('Empieza por el borde libre a bajo aumento y confirma la organización a mayor aumento.'),
+      ], indigo.tint),
+    ], '#fcfbff', { border: { width: 3, style: 'solid', color: indigo.accent, sides: 'top' } }),
   },
   {
-    id: 'histology-pillars',
-    name: 'Tríada histológica (3 tarjetas)',
+    id: 'triada-histologica',
+    name: 'Tríada histológica',
     category: 'Fundamentos',
-    description: 'Función, criterios morfológicos y ubicaciones anatómicas en 3 tarjetas con borde superior.',
-    build: () => {
-      const makeCard = (
-        iconName: string,
-        color: string,
-        heading: string,
-        bullets: string,
-      ) => {
-        const list = createTextBlock({ text: bullets });
-        list.props.appearance = { bullets: true, bulletStyle: 'check', bulletColor: color };
-        return createBoxBlock({
-          gap: 'sm',
-          style: {
-            background: { type: 'solid', color: '#ffffff' },
-            border: { width: 4, style: 'solid', color, sides: 'top' },
-            radius: { mode: 'uniform', value: 16 },
-            padding: { mode: 'uniform', value: 18 },
-            shadow: 'soft',
-            motion: { hover: 'lift' },
-          },
-          children: [
-            createLeafPlacedBlock(createIconBlock({ name: iconName, size: 28, color, frame: 'rounded' }), 24),
-            createLeafPlacedBlock(createHeadingBlock({ level: 3, text: heading }), 24),
-            createLeafPlacedBlock(list, 24),
-          ],
-        });
-      };
-
-      const section = createNestedCanvasNode({ gap: 'md' });
-      section.slots.children.push(
-        {
-          block: makeCard('activity', '#0284c7', 'Función principal', 'Protección y barrera selectiva\nIntercambio y absorción\nSecreción especializada'),
-          layout: { base: { span: 8 } },
-        },
-        {
-          block: makeCard('clipboard-list', '#0f766e', 'Criterios morfológicos', 'Células estrechamente unidas\nPolaridad apical y basal\nDescansa sobre lámina basal'),
-          layout: { base: { span: 8 } },
-        },
-        {
-          block: makeCard('map-pin', '#6d28d9', 'Ubicaciones anatómicas', 'Revestimiento de cavidades\nSuperficie externa e interna\nParénquima de glándulas'),
-          layout: { base: { span: 8 } },
-        },
-      );
-      return createPlacedBlock(section);
-    },
+    description: 'Tarjetas de función, criterios morfológicos y ubicaciones anatómicas.',
+    build: () => section(sky, [
+      header('Función, forma y ubicación', 'Tres formas de reconocer el epitelio de revestimiento.', sky),
+      ...row(
+        feature(green, 'Función principal', 'activity', 'Intercambio y protección', 'Difusión cuando la barrera es delgada.\nProtección en superficies expuestas.'),
+        feature(sky, 'Criterios morfológicos', 'clipboard-list', 'Capas y forma celular', 'Cuenta las capas del revestimiento.\nClasifica las células de la superficie.'),
+        feature(amber, 'Ubicaciones anatómicas', 'map-pin', 'Cada órgano tiene pistas', 'Alvéolos: epitelio plano simple.\nEsófago: epitelio plano estratificado.'),
+      ),
+    ], white),
   },
   {
-    id: 'histology-stains',
-    name: 'Tinciones y colorimetría',
+    id: 'tinciones-histologicas',
+    name: 'Tinciones histológicas',
     category: 'Laboratorio',
-    description: 'Muestras de color (H&E, PAS, Tricrómico) con micrografía y nota interpretativa.',
-    build: () => {
-      const title = createHeadingBlock({ level: 2, text: 'Tinciones histológicas y colorimetría' });
-      const swatch1 = createBadgeBlock({ text: 'Hematoxilina: núcleos morados', variant: 'swatch', color: '#6d28d9' });
-      const swatch2 = createBadgeBlock({ text: 'Eosina: citoplasma y colágeno rosa', variant: 'swatch', color: '#ec4899' });
-      const swatch3 = createBadgeBlock({ text: 'PAS: glucógeno y mucinas magenta', variant: 'swatch', color: '#be185d' });
-      const swatch4 = createBadgeBlock({ text: 'Masson: fibras de colágeno azul', variant: 'swatch', color: '#0284c7' });
-
-      const note = createCalloutBlock({
-        tone: 'info',
-        title: 'Clave de colorimetría',
-        text: 'Relaciona siempre el color dominante con la afinidad química (basofilia vs. acidofilia) de cada estructura.',
-      });
-
-      const section = createNestedCanvasNode({ gap: 'md' });
-      section.props.style = {
-        background: { type: 'solid', color: '#ffffff' },
-        border: { width: 1, style: 'solid', color: '#ddd6fe', sides: 'all' },
-        radius: { mode: 'uniform', value: 18 },
-        padding: { mode: 'uniform', value: 22 },
-        shadow: 'soft',
-      };
-      section.slots.children.push(
-        createLeafPlacedBlock(title, 24),
-        createLeafPlacedBlock(swatch1, 12),
-        createLeafPlacedBlock(swatch2, 12),
-        createLeafPlacedBlock(swatch3, 12),
-        createLeafPlacedBlock(swatch4, 12),
-        createLeafPlacedBlock(note, 24),
-      );
-      return createPlacedBlock(section);
-    },
+    description: 'Tarjetas de colorimetría con una micrografía y claves de lectura.',
+    build: (media) => section(rose, [
+      header('Cómo leer una tinción', 'Identifica primero lo que resalta cada técnica y después interpreta el color.', rose),
+      ...row(
+        panel(indigo, [
+          badge('Hematoxilina y eosina', indigo, 'flask-conical', 'solid'),
+          plate(plates.stratified, 'Epitelio plano estratificado no queratinizado con H&E', indigo, media, '16/9'),
+          paragraph('Núcleos azul violáceo y citoplasma rosado.'),
+        ]),
+        panel(rose, [
+          badge('PAS', rose, 'flask-conical', 'solid'),
+          badge('Magenta', rose, undefined, 'swatch'),
+          paragraph('Resalta estructuras ricas en carbohidratos, como membranas basales y glucógeno.'),
+        ], rose.tint),
+        panel(green, [
+          badge('Tricrómico de Masson', green, 'flask-conical', 'solid'),
+          badge('Colágeno azul o verde', green, undefined, 'swatch'),
+          paragraph('Distingue el colágeno del músculo, que suele teñirse de rojo.'),
+        ], green.tint),
+      ),
+    ], '#fffaff', { border: { width: 3, style: 'solid', color: rose.accent, sides: 'top' } }),
   },
   {
-    id: 'histology-table',
-    name: 'Tabla comparativa médica',
+    id: 'texto-tabla-medica',
+    name: 'Texto con tabla médica',
     category: 'Fundamentos',
-    description: 'Encabezado con insignia y tabla comparativa estilizada (cebra + bordes).',
+    description: 'Encabezado clínico y tabla de diagnóstico diferencial.',
     build: () => {
-      const badge = createBadgeBlock({ text: 'Cuadro comparativo', variant: 'soft', color: '#0369a1', icon: 'layers' });
-      const title = createHeadingBlock({ level: 2, text: 'Diagnóstico diferencial' });
       const table = createTableBlock({
-        headers: ['Tejido / Estructura', 'Rasgo distintivo', 'Tinción recomendada'],
+        headers: ['Epitelio', 'Rasgo de identificación', 'Ejemplo'],
         rows: [
-          ['Epitelio simple plano', 'Núcleos aplanados en una sola capa', 'H&E'],
-          ['Epitelio cilíndrico simple', 'Células altas con núcleos basales', 'H&E / PAS'],
-          ['Epitelio pseudoestratificado', 'Núcleos a distintas alturas, cilios apicales', 'H&E'],
+          ['Plano simple', 'Una capa de células aplanadas', 'Alvéolos'],
+          ['Cúbico simple', 'Una capa de células de altura y ancho similares', 'Túbulos renales'],
+          ['Plano estratificado', 'Varias capas con células superficiales aplanadas', 'Esófago'],
         ],
-        accentColor: '#e0f2fe',
+        accentColor: '#d4eafa',
       });
       table.props.striped = true;
       table.props.bordered = true;
-
-      const section: NestedCanvasNode = {
-        ...createNestedCanvasNode({ gap: 'sm' }),
-        slots: { children: [] },
-      };
-      section.slots.children.push(
-        createLeafPlacedBlock(badge, 24),
-        createLeafPlacedBlock(title, 24),
-        createLeafPlacedBlock(table, 24),
-      );
-      return createPlacedBlock(section);
+      return section(sky, [
+        header('Diagnóstico diferencial', 'Compara el número de capas y la forma de las células superficiales.', sky),
+        createLeafPlacedBlock(table),
+      ], '#f6fbff');
     },
   },
   {
-    id: 'clinical-correlation',
-    name: 'Correlación clínica / Dato extra',
-    category: 'Laboratorio',
-    description: 'Ficha clínica con borde lateral de acento, icono médico y micrografía.',
-    build: () => {
-      const icon = createIconBlock({ name: 'stethoscope', size: 28, color: '#0f766e', frame: 'circle' });
-      const title = createHeadingBlock({ level: 3, text: 'Correlación clínica' });
-      const body = createTextBlock({
-        text: 'Explica aquí cómo la alteración histológica de este tejido se manifiesta en una patología o hallazgo diagnóstico.',
-      });
-      const img = createImageBlock({
-        alt: 'Referencia clínica',
-        caption: 'Ejemplo histopatológico',
-        fit: 'cover',
-        zoom: true,
-      });
-      img.props.media = { aspect: '4/3', radius: 12 };
-
-      const textBox = createBoxBlock({
-        gap: 'sm',
-        style: { background: { type: 'none' }, padding: { mode: 'uniform', value: 4 } },
-        children: [
-          createLeafPlacedBlock(icon, 24),
-          createLeafPlacedBlock(title, 24),
-          createLeafPlacedBlock(body, 24),
-        ],
-      });
-
-      const section = createNestedCanvasNode({ gap: 'md' });
-      section.props.style = {
-        background: { type: 'solid', color: '#f0fdfa' },
-        border: { width: 5, style: 'solid', color: '#0f766e', sides: 'left' },
-        radius: { mode: 'uniform', value: 14 },
-        padding: { mode: 'uniform', value: 20 },
-      };
-      section.slots.children.push(
-        { block: textBox, layout: { base: { span: 15, verticalAlign: 'center' } } },
-        { block: img, layout: { base: { span: 9, verticalAlign: 'center' } } },
-      );
-      return createPlacedBlock(section);
-    },
+    id: 'tarjetas-horizontales',
+    name: 'Tarjetas horizontales',
+    category: 'Fundamentos',
+    description: 'Filas de identificación con una etiqueta de color y una explicación por tejido.',
+    build: () => section(green, [
+      header('Epitelios por número de capas', 'Usa las etiquetas para localizar el rasgo que debes comprobar en cada caso.', green),
+      tissueRow(green, 'Una capa', 'Epitelio simple', 'Todas las células contactan con la lámina basal y alcanzan la superficie libre.'),
+      tissueRow(indigo, 'Varias capas', 'Epitelio estratificado',
+        'Solo la capa basal contacta con la lámina basal. Clasifica el epitelio por las células superficiales.'),
+    ], green.tint, { flow: { direction: 'column' } }),
   },
   {
-    id: 'weekly-fact-reveal',
-    name: 'Dato histológico con pista',
+    id: 'correlacion-medica',
+    name: 'Dato extra y correlación médica',
     category: 'Laboratorio',
-    description: 'Tarjeta interactiva de dato curioso con pista revelable al clic (modo Revelar pista).',
-    build: () => {
-      const badge = createBadgeBlock({ text: 'Dato histológico', variant: 'soft', color: '#b45309', icon: 'lightbulb' });
-      const title = createHeadingBlock({ level: 3, text: '¿Sabías esto sobre este tejido?' });
-      const text = createTextBlock({
-        text: 'Escribe aquí un dato sorprendente o pregunta breve para despertar curiosidad antes de revelar la explicación.',
-      });
-
-      const answerSection = createNestedCanvasNode({
-        children: [
-          createLeafPlacedBlock(
-            createTextBlock({
-              text: 'Aquí aparece la pista o respuesta histológica detallada cuando el estudiante hace clic.',
-            }),
-            24,
-          ),
-        ],
-      });
-      const reveal = createAccordionBlock({
-        items: [
-          {
-            title: 'Ver pista y explicación',
-            openByDefault: false,
-            children: [
-              {
-                block: answerSection,
-                layout: { base: { span: 24 } },
-              },
-            ],
-          },
-        ],
-        accentColor: '#b45309',
-      });
-      reveal.props.mode = 'reveal';
-
-      const section: NestedCanvasNode = {
-        ...createNestedCanvasNode({ gap: 'sm' }),
-        slots: { children: [] },
-      };
-      section.props.style = {
-        background: { type: 'solid', color: '#fffbeb' },
-        border: { width: 1, style: 'solid', color: '#fde68a', sides: 'all' },
-        radius: { mode: 'uniform', value: 18 },
-        padding: { mode: 'uniform', value: 20 },
-        shadow: 'soft',
-      };
-      section.slots.children.push(
-        createLeafPlacedBlock(badge, 24),
-        createLeafPlacedBlock(title, 24),
-        createLeafPlacedBlock(text, 24),
-        { block: reveal, layout: { base: { span: 24 } } },
-      );
-      return createPlacedBlock(section);
-    },
+    description: 'Recuadro clínico con explicación breve y una imagen de referencia.',
+    build: (media) => section(green, row(
+      group([
+        badge('Correlación médica', green, 'stethoscope', 'solid'),
+        heading('El revestimiento del esófago', green.ink),
+        paragraph('El epitelio plano estratificado no queratinizado protege frente al roce durante el paso del alimento.'),
+        accentRule(green.line),
+        paragraph('En la lámina, localiza primero la superficie libre y sigue el cambio de forma hacia la capa basal.', { color: green.ink }),
+      ], { padding: { mode: 'uniform', value: 8 } }),
+      panel(green, [
+        plate(plates.stratified, 'Epitelio plano estratificado no queratinizado', green, media, '16/9'),
+        paragraph('Epitelio plano estratificado no queratinizado', { color: green.ink, bold: true }),
+      ], white, 12),
+    )),
   },
 ];

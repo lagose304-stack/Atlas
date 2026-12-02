@@ -2,6 +2,15 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, expect } from 'vitest';
 import { consumeBlockedRequests, installNetworkBlock } from './blockNetwork';
 
+// Puck necesita ResizeObserver incluso al importar su renderizador de lectura.
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
+
 // Instalar antes de importar los módulos de cada suite y renovar entre casos.
 installNetworkBlock();
 beforeEach(installNetworkBlock);

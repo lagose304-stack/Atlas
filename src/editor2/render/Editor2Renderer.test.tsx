@@ -1,18 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
-
-// @dnd-kit/dom, que Puck importa aunque solo se use <Render>, exige
-// ResizeObserver al cargar el módulo. jsdom no lo trae.
-vi.hoisted(() => {
-  if (typeof globalThis.ResizeObserver === 'undefined') {
-    class ResizeObserverStub {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    }
-    (globalThis as { ResizeObserver?: unknown }).ResizeObserver = ResizeObserverStub;
-  }
-});
+import { describe, expect, it } from 'vitest';
 
 import {
   createBadgeBlock,

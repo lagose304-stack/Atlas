@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, Instagram, Mail, PenSquare, Sparkles } from 'lucide-react';
+import { AlertTriangle, BookOpen, ChevronRight, Eye, Instagram, Mail, PenSquare, Sparkles } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import LoginForm from './LoginForm';
 import FloatingVisitorsIndicator from './FloatingVisitorsIndicator';
@@ -15,62 +15,24 @@ const Footer: React.FC<FooterProps> = () => {
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const [showLogin, setShowLogin] = useState(false);
-  const contactEmail = 'laboratoriohistologiaoficial@gmail.com';
-  const atlasEmail = 'atlashistolabfcm@gmail.com';
-  const reportEmail = 'denunciashistolab@gmail.com';
+  const contacts = [
+    { label: 'Consultas generales', email: 'laboratoriohistologiaoficial@gmail.com', icon: Mail },
+    { label: 'Atlas y material', email: 'atlashistolabfcm@gmail.com', icon: BookOpen },
+    { label: 'Denuncias', email: 'denunciashistolab@gmail.com', icon: AlertTriangle, alert: true },
+  ];
+  const instagramUrl = 'https://www.instagram.com/histolabunah/?hl=en';
 
-  const handleContactEmailClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+  const handleEmailClick = (event: React.MouseEvent<HTMLAnchorElement>, email: string) => {
     event.preventDefault();
-
-    const mailtoUrl = `mailto:${contactEmail}`;
-    const gmailComposeUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(contactEmail)}`;
-    const isMobileOrTablet = /android|iphone|ipad|ipod|mobile|tablet/i.test(navigator.userAgent);
-
-    if (isMobileOrTablet) {
+    const mailtoUrl = `mailto:${email}`;
+    if (/android|iphone|ipad|ipod|mobile|tablet/i.test(navigator.userAgent)) {
       window.location.href = mailtoUrl;
       return;
     }
 
+    const gmailComposeUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}`;
     const opened = window.open(gmailComposeUrl, '_blank', 'noopener,noreferrer');
-    if (!opened) {
-      window.location.href = mailtoUrl;
-    }
-  };
-
-  const handleReportEmailClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    event.preventDefault();
-
-    const mailtoUrl = `mailto:${reportEmail}`;
-    const gmailComposeUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(reportEmail)}`;
-    const isMobileOrTablet = /android|iphone|ipad|ipod|mobile|tablet/i.test(navigator.userAgent);
-
-    if (isMobileOrTablet) {
-      window.location.href = mailtoUrl;
-      return;
-    }
-
-    const opened = window.open(gmailComposeUrl, '_blank', 'noopener,noreferrer');
-    if (!opened) {
-      window.location.href = mailtoUrl;
-    }
-  };
-
-  const handleAtlasEmailClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    event.preventDefault();
-
-    const mailtoUrl = `mailto:${atlasEmail}`;
-    const gmailComposeUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(atlasEmail)}`;
-    const isMobileOrTablet = /android|iphone|ipad|ipod|mobile|tablet/i.test(navigator.userAgent);
-
-    if (isMobileOrTablet) {
-      window.location.href = mailtoUrl;
-      return;
-    }
-
-    const opened = window.open(gmailComposeUrl, '_blank', 'noopener,noreferrer');
-    if (!opened) {
-      window.location.href = mailtoUrl;
-    }
+    if (!opened) window.location.href = mailtoUrl;
   };
 
   const handleGoToEdicion = () => {
@@ -82,7 +44,7 @@ const Footer: React.FC<FooterProps> = () => {
   };
 
   return (
-    <footer style={s.footer}>
+    <footer className="atlas-footer" style={s.footer}>
       {/* Línea de acento superior */}
       <div style={s.accentLine} />
 
@@ -93,14 +55,23 @@ const Footer: React.FC<FooterProps> = () => {
         <div style={s.section} className="footer-col footer-col-about footer-reveal footer-reveal-1">
           <div style={s.sectionTitleRow} className="footer-title-row">
             <div style={s.accentDot} className="footer-dot" />
-            <h3 style={s.sectionTitle} className="footer-col-title">Acerca del Proyecto</h3>
+            <h3 style={s.sectionTitle} className="footer-col-title">Acerca del Atlas</h3>
           </div>
           <div className="footer-about-body">
             <p style={s.text} className="footer-col-text footer-about-text">
               Este sitio web está diseñado para facilitar el aprendizaje del laboratorio.
             </p>
             <div style={s.edicionRow} className="footer-about-actions">
+              <div className="footer-visits-wrap">
+                <Eye className="footer-visits-icon" size={18} aria-hidden="true" />
+                <FloatingVisitorsIndicator />
+              </div>
+              <a className="footer-mobile-instagram" href={instagramUrl} target="_blank" rel="noopener noreferrer">
+                <Instagram size={18} aria-hidden="true" />
+                Instagram
+              </a>
               <button
+                type="button"
                 onClick={handleGoToEdicion}
                 style={s.edicionBtn}
                 className="footer-edicion-btn"
@@ -118,9 +89,6 @@ const Footer: React.FC<FooterProps> = () => {
                 <PenSquare size={15} strokeWidth={2.2} />
                 <span>Ir a Edición</span>
               </button>
-              <div className="footer-visits-wrap">
-                <FloatingVisitorsIndicator />
-              </div>
             </div>
           </div>
         </div>
@@ -134,72 +102,24 @@ const Footer: React.FC<FooterProps> = () => {
             <div style={s.accentDot} className="footer-dot" />
             <h3 style={s.sectionTitle} className="footer-col-title">Contacto</h3>
           </div>
-          <div style={s.contactItem} className="footer-contact-item">
-            <div style={s.iconWrap} className="footer-icon-wrap">
-              <Mail size={18} strokeWidth={2.2} style={s.contactIcon} aria-hidden="true" />
-            </div>
+          {contacts.map(({ label, email, icon: Icon, alert }) => (
             <a
-              href={`mailto:${contactEmail}`}
-              title={contactEmail}
-              style={s.link}
-              className="footer-col-text"
-              onClick={handleContactEmailClick}
-              onMouseEnter={e => {
-                e.currentTarget.style.color = '#1f65b5';
-                e.currentTarget.style.transform = 'translateX(4px)';
-              }}
-              onMouseLeave={e => {
-                e.currentTarget.style.color = '#173f72';
-                e.currentTarget.style.transform = 'translateX(0)';
-              }}
+              key={email}
+              href={`mailto:${email}`}
+              style={{ ...s.link, ...s.contactItem }}
+              className={`footer-contact-item${alert ? ' footer-contact-item--alert' : ''}`}
+              onClick={(event) => handleEmailClick(event, email)}
             >
-              {contactEmail}
+              <span style={alert ? s.iconWrapAlert : s.iconWrap} className="footer-icon-wrap">
+                <Icon size={18} strokeWidth={2.2} aria-hidden="true" />
+              </span>
+              <span className="footer-contact-copy">
+                <strong className="footer-contact-label">{label}</strong>
+                <span className="footer-col-text">{email}</span>
+              </span>
+              <ChevronRight className="footer-contact-arrow" size={16} aria-hidden="true" />
             </a>
-          </div>
-          <div style={s.contactItem} className="footer-contact-item">
-            <div style={s.iconWrapAlert} className="footer-icon-wrap footer-icon-wrap-alert">
-              <AlertTriangle size={19} strokeWidth={2.2} style={{ color: '#ffffff' }} />
-            </div>
-            <a
-              href={`mailto:${reportEmail}`}
-              title={reportEmail}
-              style={s.link}
-              className="footer-col-text"
-              onClick={handleReportEmailClick}
-              onMouseEnter={e => {
-                e.currentTarget.style.color = '#1f65b5';
-                e.currentTarget.style.transform = 'translateX(4px)';
-              }}
-              onMouseLeave={e => {
-                e.currentTarget.style.color = '#173f72';
-                e.currentTarget.style.transform = 'translateX(0)';
-              }}
-            >
-              {reportEmail}
-            </a>
-          </div>
-          <div style={s.contactItem} className="footer-contact-item">
-            <div style={s.iconWrap} className="footer-icon-wrap">
-              <Mail size={18} strokeWidth={2.2} style={s.contactIcon} aria-hidden="true" />
-            </div>
-            <a
-              href={`mailto:${atlasEmail}`}
-              title={atlasEmail}
-              style={s.link}
-              className="footer-col-text"
-              onClick={handleAtlasEmailClick}
-              onMouseEnter={e => {
-                e.currentTarget.style.color = '#1f65b5';
-                e.currentTarget.style.transform = 'translateX(4px)';
-              }}
-              onMouseLeave={e => {
-                e.currentTarget.style.color = '#173f72';
-                e.currentTarget.style.transform = 'translateX(0)';
-              }}
-            >
-              {atlasEmail}
-            </a>
-          </div>
+          ))}
         </div>
 
         {/* Separador vertical */}
@@ -211,15 +131,16 @@ const Footer: React.FC<FooterProps> = () => {
             <div style={s.accentDot} className="footer-dot" />
             <h3 style={s.sectionTitle} className="footer-col-title">Síguenos</h3>
           </div>
-          <p style={{ ...s.text, ...s.textCentered }} className="footer-col-text">Mantente conectado con nosotros</p>
+          <p style={{ ...s.text, ...s.textCentered }} className="footer-col-text footer-social-copy">Mantente conectado con nosotros</p>
           <div style={s.socialRowWrap}>
             <div style={s.socialRow} className="footer-social-row">
               <a
-                href="https://www.instagram.com/histolabunah/?hl=en"
+                href={instagramUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 style={s.socialIcon}
                 title="Instagram"
+                aria-label="Instagram"
                 onMouseEnter={e => {
                   e.currentTarget.style.transform = 'translateY(-2px)';
                   e.currentTarget.style.boxShadow = '0 8px 18px rgba(10, 30, 58, 0.5)';
@@ -242,7 +163,7 @@ const Footer: React.FC<FooterProps> = () => {
       {/* Copyright */}
       <div style={s.copyright} className="footer-copyright">
         <span>© {currentYear} Atlas de Histología. Todos los derechos reservados.</span>
-        <span style={s.creditDivider} aria-hidden="true">·</span>
+        <span className="footer-credit-divider" style={s.creditDivider} aria-hidden="true">·</span>
         <span style={s.creditBadge} className="footer-credit-badge">
           <Sparkles size={13} strokeWidth={2.2} aria-hidden="true" />
           <span>Diseñado y desarrollado por</span>
@@ -311,7 +232,7 @@ const s: { [key: string]: React.CSSProperties } = {
     background: 'linear-gradient(145deg, rgba(255,255,255,.94), rgba(225,241,252,.84))',
     border: '1px solid rgba(224, 242, 254, 0.88)',
     boxShadow: 'inset 0 1px 0 rgba(255,255,255,.9), 0 14px 30px rgba(5,35,65,.22)',
-    backdropFilter: 'blur(10px) saturate(1.12)',
+    backdropFilter: 'var(--atlas-footer-card-filter, blur(10px) saturate(1.12))',
     textAlign: 'left',
     justifyContent: 'flex-start',
     transition: 'transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease',
@@ -381,9 +302,6 @@ const s: { [key: string]: React.CSSProperties } = {
     color: '#fff',
     border: '1px solid rgba(171, 208, 245, 0.85)',
     boxShadow: '0 4px 10px rgba(10, 37, 76, 0.35)',
-  },
-  contactIcon: {
-    color: '#ffffff',
   },
   edicionBtn: {
     display: 'inline-flex',

@@ -38,16 +38,15 @@ describe('Plantillas de sección, Presets y Animaciones (Fase 2 — Parte 6)', (
       const parsed = canvasDocSchema.parse(doc);
       const roundtrip = fromPuckData(toPuckData(parsed));
       expect(roundtrip.root.slots.children).toHaveLength(1);
+      expect(roundtrip.root.slots.children[0]).toMatchObject(section);
     }
   });
 
   it('inserta una plantilla en 1 clic desde TemplateDrawer y permite deshacer', () => {
     render(<TemplateDrawer open onClose={() => {}} />);
 
-    const insertButtons = screen.getAllByRole('button', { name: /Insertar/i });
-    expect(insertButtons.length).toBeGreaterThanOrEqual(8);
-
-    fireEvent.click(insertButtons[0]);
+    expect(screen.getAllByRole('button', { name: /Insertar/i })).toHaveLength(8);
+    fireEvent.click(screen.getByRole('button', { name: 'Insertar Publicación semanal' }));
     expect(useEditor2Store.getState().doc?.root.slots.children).toHaveLength(2);
     expect(useEditor2Store.getState().dirty).toBe(true);
 

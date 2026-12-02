@@ -74,7 +74,7 @@ export const HistologyGeneralitiesBlock: React.FC<HistologyGeneralitiesProps> = 
   let gridColumns = '1fr';
   const hasLeftText = Boolean((badgeText && badgeText.trim() !== '') || (title && title.trim() !== '') || (introText && introText.trim() !== '') || (pills && pills.length > 0));
   if ((hasImage || hasKeyIdea) && hasLeftText) {
-    gridColumns = 'repeat(auto-fit, minmax(310px, 1fr))';
+    gridColumns = 'repeat(auto-fit, minmax(min(100%, 310px), 1fr))';
   }
 
   return (
@@ -426,7 +426,7 @@ export const HistologyGeneralitiesBlock: React.FC<HistologyGeneralitiesProps> = 
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
                   gap: '12px',
                 }}
               >

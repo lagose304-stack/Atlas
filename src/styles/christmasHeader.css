@@ -141,15 +141,42 @@
   .atlas-christmas-ornament-right { right: 12px; width: 10px; height: 12px; }
   .atlas-christmas-spark { display: none; }
 }
-@media (max-width: 520px) {
-  .atlas-header-christmas .atlas-header-main-row { grid-template-columns: 46px minmax(0, 1fr) 46px !important; gap: 5px !important; padding: 28px 7px 10px !important; }
-  .atlas-header-christmas .atlas-header-center-area { width: 100% !important; min-width: 0; padding: 25px 12px 13px !important; box-sizing: border-box; }
+@media (max-width: 640px), (max-width: 960px) and (orientation: landscape) and (max-height: 500px) {
+  .atlas-header-christmas .atlas-header-hero { min-height: 0 !important; }
+  .atlas-header-christmas .atlas-header-main-row {
+    grid-template-columns: 44px minmax(0, 1fr) 44px !important;
+    gap: 7px !important;
+    min-height: 0 !important;
+    padding: 24px 8px 10px !important;
+  }
+  .atlas-header-christmas .atlas-header-center-area { min-width: 0; padding: 10px 4px !important; }
   .atlas-header-christmas .atlas-header-left-logo-aura,
-  .atlas-header-christmas .atlas-header-right-logo-aura { width: 46px !important; height: 46px !important; }
+  .atlas-header-christmas .atlas-header-right-logo-aura { width: 44px !important; height: 44px !important; }
   .atlas-header-christmas .atlas-header-microscope-image,
-  .atlas-header-christmas .atlas-header-university-logo { width: 42px !important; height: 42px !important; }
-  .atlas-header-christmas .atlas-header-title { font-size: clamp(20px, 5.8vw, 28px) !important; }
-  .atlas-christmas-tree { width: 32px; height: auto; flex-basis: 32px; }
+  .atlas-header-christmas .atlas-header-university-logo { width: 40px !important; height: 40px !important; }
+  .atlas-header-christmas .atlas-header-title { font-size: clamp(20px, 5.7vw, 30px) !important; white-space: normal !important; }
+  .atlas-christmas-title-gradient { text-wrap: balance; }
+  .atlas-header-christmas .atlas-header-subtitle { margin-top: 5px !important; white-space: normal !important; }
+  .atlas-christmas-lab-label { font-size: .6875rem; line-height: 1.25; }
+  .atlas-christmas-doctor-name { margin-top: 3px; font-size: .75rem; line-height: 1.25; }
+  .atlas-christmas-tree,
+  .atlas-christmas-sleigh,
+  .atlas-header-christmas .atlas-christmas-separator { display: none; }
+  .atlas-christmas-snow { z-index: 0; }
   .atlas-christmas-ornament { display: none; }
+
+  .atlas-header-christmas .atlas-header-search-panel {
+    background: inherit !important;
+    border-color: rgba(182, 230, 246, .22) !important;
+    box-shadow: none !important;
+  }
+
+  .atlas-header-christmas .atlas-header-search-input {
+    background: color-mix(in srgb, currentColor 12%, transparent) !important;
+    border-color: rgba(172, 216, 237, .55) !important;
+  }
+
+  .atlas-header-christmas .atlas-header-search-input::placeholder { color: currentColor; opacity: .8; }
+  .atlas-header-christmas .atlas-header-search-input:focus-visible { outline: 2px solid currentColor !important; }
 }
 @media (prefers-reduced-motion: reduce) { .atlas-christmas-lights span { animation: none; } }

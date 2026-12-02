@@ -333,8 +333,8 @@ export const HistologyPillarsBlock: React.FC<HistologyPillarsProps> = ({
 
   const gridCols =
     visibleCardsCount === 2
-      ? 'repeat(auto-fit, minmax(320px, 1fr))'
-      : 'repeat(auto-fit, minmax(290px, 1fr))';
+      ? 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))'
+      : 'repeat(auto-fit, minmax(min(100%, 290px), 1fr))';
 
   return (
     <div

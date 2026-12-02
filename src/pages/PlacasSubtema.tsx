@@ -566,7 +566,7 @@ const PlacasSubtemaContent: React.FC = () => {
         onMouseEnter={() => setHoveredId(placa.id)}
         onMouseLeave={() => setHoveredId(null)}
         title="Ver en grande"
-        aria-label={`Abrir placa${placa.aumento ? ` con aumento ${placa.aumento}` : ''}`}
+        aria-label={`Abrir placa${placa.aumento ? ` con aumento ${placa.aumento}` : ''}${placa.tincion?.trim() ? `, tinción ${placa.tincion.trim()}` : ''}`}
       >
         <div style={styles.thumbSquare}>
           <ResilientPlacaThumb
@@ -581,16 +581,17 @@ const PlacasSubtemaContent: React.FC = () => {
             subtemaLogo={subtema?.logo_url}
           />
           {(placa.aumento || hasInteractiveMap) && (
-            <div style={styles.thumbBadgesRow}>
+            <div className="placa-gallery-badges" style={styles.thumbBadgesRow}>
               {placa.aumento && (
                 <div
+                  className="placa-gallery-meta"
                   style={{
-                    height: '26px',
+                    height: 'var(--placa-meta-height, 26px)',
                     boxSizing: 'border-box',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '6px',
-                    padding: '0 8px 0 4px',
+                    padding: 'var(--placa-meta-padding, 0 8px 0 4px)',
                     borderRadius: '999px',
                     background: 'rgba(255, 255, 255, 0.94)',
                     backdropFilter: 'blur(10px) saturate(160%)',
@@ -608,7 +609,7 @@ const PlacasSubtemaContent: React.FC = () => {
                       borderRadius: '50%',
                       background: meta.bg,
                       border: `1px solid ${meta.color}60`,
-                      display: 'flex',
+                      display: 'var(--placa-meta-icon-display, flex)',
                       alignItems: 'center',
                       justifyContent: 'center',
                       color: meta.color,
@@ -620,11 +621,11 @@ const PlacasSubtemaContent: React.FC = () => {
                   </span>
                   <span
                     style={{
-                      display: 'inline-flex',
+                      display: 'var(--placa-meta-text-display, inline-flex)',
                       alignItems: 'center',
                       height: '100%',
                       lineHeight: 1,
-                      fontSize: '0.70rem',
+                      fontSize: 'var(--placa-meta-text-size, 0.70rem)',
                       fontWeight: 850,
                       color: '#0f172a',
                       letterSpacing: '0.02em',
@@ -637,6 +638,7 @@ const PlacasSubtemaContent: React.FC = () => {
               )}
               {hasInteractiveMap && (
                 <div
+                  className="placa-gallery-map"
                   style={{
                     height: '26px',
                     boxSizing: 'border-box',
@@ -695,16 +697,17 @@ const PlacasSubtemaContent: React.FC = () => {
           {/* Badge inferior de Tinción */}
           {placa.tincion && placa.tincion.trim() !== '' && (
             <div
+              className="placa-gallery-meta placa-gallery-meta--stain"
               style={{
                 position: 'absolute',
-                bottom: '8px',
-                left: '8px',
-                height: '24px',
+                bottom: 'var(--placa-meta-inset, 8px)',
+                left: 'var(--placa-meta-inset, 8px)',
+                height: 'var(--placa-meta-height, 24px)',
                 boxSizing: 'border-box',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px',
-                padding: '0 8px 0 5px',
+                padding: 'var(--placa-meta-padding, 0 8px 0 5px)',
                 borderRadius: '999px',
                 background: 'rgba(255, 255, 255, 0.94)',
                 backdropFilter: 'blur(10px) saturate(160%)',
@@ -714,6 +717,7 @@ const PlacasSubtemaContent: React.FC = () => {
                 zIndex: 2,
                 pointerEvents: 'none',
               }}
+              title={placa.tincion.trim()}
             >
               <span
                 style={{
@@ -722,17 +726,17 @@ const PlacasSubtemaContent: React.FC = () => {
                   borderRadius: '50%',
                   background: 'linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)',
                   boxShadow: '0 0 5px rgba(236, 72, 153, 0.45)',
-                  display: 'inline-block',
+                  display: 'var(--placa-meta-icon-display, inline-block)',
                   flexShrink: 0,
                 }}
               />
               <span
                 style={{
-                  display: 'inline-flex',
+                  display: 'var(--placa-meta-text-display, inline-flex)',
                   alignItems: 'center',
                   height: '100%',
                   lineHeight: 1,
-                  fontSize: '0.67rem',
+                  fontSize: 'var(--placa-meta-text-size, 0.67rem)',
                   fontWeight: 850,
                   color: '#334155',
                   letterSpacing: '0.03em',
@@ -763,13 +767,13 @@ const PlacasSubtemaContent: React.FC = () => {
   };
 
   return (
-    <div style={styles.page}>
+    <div className="atlas-study-page" style={styles.page}>
       <Header />
 
-      <main style={styles.main}>
+      <main className="atlas-study-main" style={styles.main}>
         <BackButton onClick={handleGoBack} />
 
-        <section style={styles.section}>
+        <section className="atlas-study-card" style={styles.section}>
           <div style={styles.sectionHeader}>
             {subtema?.logo_url && !subtemaLogoFailed ? (
               <div
@@ -1214,7 +1218,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     margin: '0 auto',
     boxSizing: 'border-box',
     display: 'flex', flexDirection: 'column',
-    padding: 'clamp(18px, 3vw, 34px) 14px 48px',
+    padding: 'clamp(18px, 3vw, 34px) var(--atlas-main-inline-padding, 14px) 48px',
     gap: '16px',
   },
   backButton: {
@@ -1237,7 +1241,7 @@ const styles: { [key: string]: React.CSSProperties } = {
   },
   section: {
     background: 'rgba(255,255,255,.74)',
-    padding: 'clamp(18px, 3vw, 30px)',
+    padding: 'var(--atlas-study-card-padding, clamp(18px, 3vw, 30px))',
     boxShadow: '0 18px 46px rgba(23,65,101,.08)',
     border: '1px solid rgba(195,216,232,.88)',
     borderRadius: '26px',
@@ -1425,7 +1429,7 @@ const styles: { [key: string]: React.CSSProperties } = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: '6px',
+    gap: 'var(--placa-badges-gap, 6px)',
     zIndex: 2,
     pointerEvents: 'none',
   },

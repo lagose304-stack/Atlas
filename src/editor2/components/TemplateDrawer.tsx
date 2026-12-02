@@ -1,19 +1,42 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Render } from '@puckeditor/core';
 import { BookmarkPlus, Layers, Paintbrush, Plus, Trash2, X } from 'lucide-react';
+import { toPuckData } from '../adapters/puck';
+import { createEmptyCanvasDoc } from '../domain/defaults';
 import type { PlacedBlock } from '../domain/schema';
-import { ATLAS_SECTION_TEMPLATES } from '../domain/templates';
+import { ATLAS_SECTION_TEMPLATES, type AtlasSectionTemplate } from '../domain/templates';
 import {
   editor2Api,
   type Editor2SectionTemplateRecord,
   type Editor2StylePresetRecord,
 } from '../services/editor2Api';
 import { useEditor2Store } from '../store/editor2Store';
+import { editor2PuckConfig } from './Editor2Blocks';
+import { PageLayoutScreen, ShowCanvasBackground } from './ResponsiveCanvas';
 
 export type TemplateDrawerProps = {
   open: boolean;
   initialSectionId?: string;
   onClose: () => void;
 };
+
+function SectionTemplatePreview({ template }: { template: AtlasSectionTemplate }) {
+  const data = useMemo(() => toPuckData(createEmptyCanvasDoc(template.id, {
+    children: [template.build('thumbnail')],
+  })), [template]);
+
+  return (
+    <div className="e2-template-preview" aria-hidden="true" ref={(element) => element?.setAttribute('inert', '')}>
+      <div className="e2-template-preview__canvas e2-preview" data-e2-composition="wide">
+        <PageLayoutScreen.Provider value="desktop">
+          <ShowCanvasBackground.Provider value={false}>
+            <Render config={editor2PuckConfig} data={data} />
+          </ShowCanvasBackground.Provider>
+        </PageLayoutScreen.Provider>
+      </div>
+    </div>
+  );
+}
 
 function rekeySectionIds(section: PlacedBlock): PlacedBlock {
   const clone = JSON.parse(JSON.stringify(section)) as Record<string, unknown>;
@@ -154,7 +177,7 @@ const TemplateDrawer: React.FC<TemplateDrawerProps> = ({ open, onClose, initialS
       aria-label="Biblioteca de plantillas y presets"
       onClick={onClose}
     >
-      <aside className="e2-version-drawer e2-theme-drawer" onClick={(e) => e.stopPropagation()}>
+      <aside className="e2-version-drawer e2-theme-drawer e2-template-drawer" onClick={(e) => e.stopPropagation()}>
         <header className="e2-version-drawer__head">
           <div className="e2-version-drawer__title">
             <Layers size={16} aria-hidden="true" />
@@ -195,25 +218,26 @@ const TemplateDrawer: React.FC<TemplateDrawerProps> = ({ open, onClose, initialS
 
           {tab === 'templates' ? (
             <>
-              <p className="e2-theme-drawer__intro">
-                Inserta una composición lista en 1 clic. Cada bloque interno es 100 % editable y movible.
-              </p>
-              <div className="e2-template-list">
+              <div className="e2-template-catalog">
                 {ATLAS_SECTION_TEMPLATES.map((tpl) => (
-                  <article key={tpl.id} className="e2-template-card">
-                    <div className="e2-template-card__meta">
-                      <span className="e2-template-card__cat">{tpl.category}</span>
-                      <strong>{tpl.name}</strong>
-                      <p>{tpl.description}</p>
+                  <article key={tpl.id} className="e2-template-catalog__item">
+                    <SectionTemplatePreview template={tpl} />
+                    <div className="e2-template-catalog__details">
+                      <div className="e2-template-card__meta">
+                        <span className="e2-template-card__cat">{tpl.category}</span>
+                        <strong>{tpl.name}</strong>
+                        <p>{tpl.description}</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="e2-button e2-button--quiet"
+                        aria-label={`Insertar ${tpl.name}`}
+                        onClick={() => handleInsertBuiltIn(tpl.build, tpl.name)}
+                      >
+                        <Plus size={15} aria-hidden="true" />
+                        <span>Insertar</span>
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      className="e2-button e2-button--primary"
-                      onClick={() => handleInsertBuiltIn(tpl.build, tpl.name)}
-                    >
-                      <Plus size={13} aria-hidden="true" />
-                      <span>Insertar</span>
-                    </button>
                   </article>
                 ))}
               </div>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { flushSync } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { BadgeInfo, BookOpen, ClipboardList, GraduationCap, House, Search } from 'lucide-react';
 import { IMAGE_VIEWER_VISIBILITY_EVENT, ImageViewerVisibilityDetail, OPEN_HEADER_SEARCH_EVENT } from '../constants/uiEvents';
@@ -192,6 +193,7 @@ const Header: React.FC<HeaderProps> = ({ disableInteractions = false, onBeforeNa
   const { pathname } = useLocation();
   const { user, isAuthenticated } = useAuth();
   const headerRef = React.useRef<HTMLElement | null>(null);
+  const searchButtonRef = React.useRef<HTMLButtonElement | null>(null);
   const searchInputRef = React.useRef<HTMLInputElement | null>(null);
   const searchFieldShellRef = React.useRef<HTMLDivElement | null>(null);
   const [isLeftLogoHover, setIsLeftLogoHover] = React.useState(false);
@@ -205,7 +207,7 @@ const Header: React.FC<HeaderProps> = ({ disableInteractions = false, onBeforeNa
   const [searchSubtemas, setSearchSubtemas] = React.useState<SearchSubtemaRecord[]>([]);
   const [searchIndexLoading, setSearchIndexLoading] = React.useState(false);
   const [searchIndexLoaded, setSearchIndexLoaded] = React.useState(false);
-  const [searchSuggestionsFrame, setSearchSuggestionsFrame] = React.useState<{ top: number; left: number; width: number } | null>(null);;
+  const [searchSuggestionsFrame, setSearchSuggestionsFrame] = React.useState<{ top: number; left: number; width: number } | null>(null);
   const isImageViewerOpen = openImageViewerCount > 0;
   const isHeaderLocked = disableInteractions;
   const isMenuItemActive = React.useCallback((key: typeof MENU_ITEMS[number]['key']) => {
@@ -317,23 +319,21 @@ const Header: React.FC<HeaderProps> = ({ disableInteractions = false, onBeforeNa
     };
   }, []);
 
-  React.useEffect(() => {
-    const handleOpenHeaderSearch = () => {
-      if (isHeaderLocked) return;
-      setShowSearchBar(true);
-    };
-
-    window.addEventListener(OPEN_HEADER_SEARCH_EVENT, handleOpenHeaderSearch);
-
-    return () => {
-      window.removeEventListener(OPEN_HEADER_SEARCH_EVENT, handleOpenHeaderSearch);
-    };
+  const openSearch = React.useCallback(() => {
+    if (isHeaderLocked) return;
+    // El foco durante el gesto del usuario permite abrir el teclado táctil.
+    flushSync(() => setShowSearchBar(true));
+    searchInputRef.current?.focus({ preventScroll: true });
+    searchFieldShellRef.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }, [isHeaderLocked]);
 
   React.useEffect(() => {
-    if (!showSearchBar) return;
-    searchInputRef.current?.focus();
-  }, [showSearchBar]);
+    window.addEventListener(OPEN_HEADER_SEARCH_EVENT, openSearch);
+
+    return () => {
+      window.removeEventListener(OPEN_HEADER_SEARCH_EVENT, openSearch);
+    };
+  }, [openSearch]);
 
   React.useEffect(() => {
     if (showSearchBar) return;
@@ -458,6 +458,10 @@ const Header: React.FC<HeaderProps> = ({ disableInteractions = false, onBeforeNa
     () => buildSearchSuggestions(searchQuery, searchTemas, searchSubtemas, 7),
     [searchQuery, searchSubtemas, searchTemas],
   );
+  const closeSearch = () => {
+    setShowSearchBar(false);
+    searchButtonRef.current?.focus({ preventScroll: true });
+  };
 
   return (
     <>
@@ -535,7 +539,17 @@ const Header: React.FC<HeaderProps> = ({ disableInteractions = false, onBeforeNa
         </section>
 
         {showSearchBar && (
-          <div id="atlas-header-search-panel" className="atlas-header-search-panel" style={styles.searchPanel}>
+          <div
+            id="atlas-header-search-panel"
+            className="atlas-header-search-panel"
+            style={styles.searchPanel}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                closeSearch();
+              }
+            }}
+          >
             <div className="atlas-header-search-panel-inner" style={styles.searchPanelInner}>
               <div ref={searchFieldShellRef} className="atlas-header-search-field-shell" style={styles.searchFieldShell}>
                 <div className="atlas-header-search-field-row" style={styles.searchFieldRow}>
@@ -553,7 +567,7 @@ const Header: React.FC<HeaderProps> = ({ disableInteractions = false, onBeforeNa
                   <button
                     type="button"
                     className="atlas-header-search-close-button"
-                    onClick={() => setShowSearchBar(false)}
+                    onClick={closeSearch}
                     aria-label="Cerrar búsqueda"
                     style={{ ...styles.searchCloseButton, ...(isHeaderLocked ? styles.lockedActionButton : {}) }}
                     disabled={isHeaderLocked}
@@ -571,7 +585,7 @@ const Header: React.FC<HeaderProps> = ({ disableInteractions = false, onBeforeNa
                       left: `${searchSuggestionsFrame.left}px`,
                       width: `${searchSuggestionsFrame.width}px`,
                     }}
-                    role="listbox"
+                    role="group"
                     aria-label="Sugerencias de búsqueda"
                   >
                     {searchIndexLoading && searchSuggestions.length === 0 ? (
@@ -644,6 +658,7 @@ const Header: React.FC<HeaderProps> = ({ disableInteractions = false, onBeforeNa
             })}
             <li className="atlas-header-nav-item" key="buscar" style={styles.navItem}>
               <button
+                ref={searchButtonRef}
                 type="button"
                 className={`atlas-header-nav-button${showSearchBar ? ' is-active' : ''}`}
                 style={{ ...styles.navButton, ...(isHeaderLocked ? styles.lockedActionButton : {}) }}
@@ -651,15 +666,7 @@ const Header: React.FC<HeaderProps> = ({ disableInteractions = false, onBeforeNa
                 aria-label="Buscar temas y subtemas"
                 aria-expanded={showSearchBar}
                 aria-controls="atlas-header-search-panel"
-                onClick={() => {
-                  setShowSearchBar((prev) => {
-                    const next = !prev;
-                    if (next && window.scrollY > 150) {
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }
-                    return next;
-                  });
-                }}
+                onClick={showSearchBar ? closeSearch : openSearch}
               >
                 <span className="atlas-header-nav-icon-shell" aria-hidden="true">
                   <Search size={17} strokeWidth={2.3} />
@@ -730,10 +737,7 @@ const Header: React.FC<HeaderProps> = ({ disableInteractions = false, onBeforeNa
                 aria-label="Buscar temas y subtemas"
                 aria-expanded={showSearchBar}
                 aria-controls="atlas-header-search-panel"
-                onClick={() => {
-                  setShowSearchBar(true);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onClick={openSearch}
               >
                 <span className="atlas-compact-nav-icon-shell" aria-hidden="true">
                   <Search className="atlas-compact-nav-icon" size={15} strokeWidth={2.3} />
