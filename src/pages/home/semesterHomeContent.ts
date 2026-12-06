@@ -27,7 +27,7 @@ export const semesterHomeDefaults = {
   noteTitle: 'Hecho con tiempo, para quien',
   noteEmphasis: 'apenas empieza.',
   noteSign: 'Con cariño,',
-  noteTeam: 'el equipo del laboratorio',
+  noteTeam: 'el creador del Atlas',
   noteLead: 'Este sitio no nació de un gran plan, sino de una necesidad: la de instructores que querían aportar algo más.',
   noteBody1: 'Sabemos lo difícil que es sentarse frente a un microscopio por primera vez, cuando todo se ve igual y nadie te dice por dónde empezar. Quisimos crear una herramienta útil para los que vienen empezando.',
   noteBody2: 'Se hizo sin financiamiento, con el trabajo de instructores que quisieron poner su granito de arena. Costó muchos días, semanas y meses, y un año entero de actualizaciones, correcciones y mejoras que casi nunca se ven, porque una buena herramienta se nota cuando funciona, no cuando presume.',
@@ -83,6 +83,7 @@ export function normalizeSemesterHomeContent(saved: unknown): SemesterHomeConten
   for (const field of Object.keys(content) as SemesterHomeField[]) {
     const value = (saved as Record<string, unknown>)[field];
     if (typeof value !== 'string') continue;
+    if (field === 'noteTeam' && value === 'el equipo del laboratorio') continue;
     if (field.endsWith('Path') && !isSemesterHomePath(value)) continue;
     if (field.endsWith('Image') && value && !/^https:\/\//i.test(value)) continue;
     content[field] = value;
