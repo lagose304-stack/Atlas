@@ -175,7 +175,7 @@ describe('Editor2Workspace', () => {
     expect(editor2Api.getWorkspace).not.toHaveBeenCalled();
   });
 
-  it('abre las cuatro secciones reales de la plantilla desde Editar', () => {
+  it('abre las cuatro secciones reales de la plantilla desde Editar', async () => {
     renderEditor2('/editor-paginas-v2/p/home');
     fireEvent.click(screen.getByRole('link', { name: 'Editar Gracias por este semestre' }));
     expect(screen.getByRole('heading', { name: 'Gracias por este semestre.' })).toBeInTheDocument();
@@ -183,9 +183,35 @@ describe('Editor2Workspace', () => {
     expect(screen.getByRole('heading', { name: 'Hecho con tiempo, para quien apenas empieza.' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Hasta la próxima práctica.' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Despedida' })).toHaveAttribute('href', '#despedida-del-semestre');
-    expect(screen.getByRole('button', { name: 'Elegir lámina 01 del Atlas' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Elegir lámina 01 del Atlas' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Elegir lámina 02 del Atlas' })).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('publica las láminas guardadas en la clave propia de la plantilla', async () => {
+    const pageKey = 'home-fin-de-semestre';
+    const updatedAt = '2026-12-06T00:00:00.000Z';
+    const versionId = 'ef2cfbeb-2836-4454-90af-43fd4a2efcdc';
+    localStorage.setItem('atlas:home-template:fin-de-semestre:v1', JSON.stringify({
+      heroPlateImage: 'https://fixture.r2.dev/placas/fixture/73.webp',
+      heroPlateTitle: 'Lámina del navegador',
+    }));
+    vi.mocked(editor2Api.saveDraft).mockImplementationOnce(async (_, doc) => ({
+      pageKey, doc, baseVersionId: null, updatedAt, actorId: 1,
+    }));
+    vi.mocked(editor2Api.publishDraft).mockResolvedValueOnce({
+      pageKey, versionId, versionNumber: 1, label: 'Gracias por este semestre', actorId: 1, publishedAt: updatedAt,
+    });
+
+    renderEditor2('/editor-paginas-v2/p/home?editar=fin-de-semestre');
+    await screen.findByRole('button', { name: 'Cambiar lámina' });
+    fireEvent.click(screen.getByRole('button', { name: 'Publicar láminas' }));
+    await screen.findByText('Láminas publicadas.');
+    expect(editor2Api.saveDraft).toHaveBeenCalledWith(pageKey, expect.objectContaining({
+      pageKey,
+      semesterTemplateContent: expect.objectContaining({ heroPlateTitle: 'Lámina del navegador' }),
+    }), null, null);
+    expect(editor2Api.publishDraft).toHaveBeenCalledWith(pageKey, 'Gracias por este semestre', updatedAt);
   });
 
   it('permite abrir el borrador local desde el historial de Inicio sin guardarlo en Supabase', async () => {

@@ -47,6 +47,7 @@ export type SemesterHomeContent = typeof semesterHomeDefaults;
 export type SemesterHomeField = keyof SemesterHomeContent;
 export const semesterGallerySlots = ['firstPlate', 'secondPlate'] as const;
 export type SemesterPlateSlot = 'heroPlate' | typeof semesterGallerySlots[number];
+export const semesterTemplatePageKey = 'home-fin-de-semestre';
 
 const storageKey = 'atlas:home-template:fin-de-semestre:v1';
 
@@ -54,25 +55,37 @@ export function isSemesterHomePath(value: string) {
   return /^\/(?!\/)[^\s\\]*$/.test(value);
 }
 
-export function saveSemesterHomeContent(content: SemesterHomeContent) {
-  localStorage.setItem(storageKey, JSON.stringify(content));
+export function saveSemesterHomeContent(content: SemesterHomeContent, pendingRevision?: string | null) {
+  localStorage.setItem(storageKey, JSON.stringify({ ...content, pendingRevision }));
 }
-export function readSemesterHomeContent(): SemesterHomeContent {
-  const content = { ...semesterHomeDefaults };
+
+export function hasPendingSemesterSelection(revision: string | null): boolean {
   try {
     const raw = localStorage.getItem(storageKey);
-    if (!raw) return content;
-    const saved: unknown = JSON.parse(raw);
-    if (!saved || typeof saved !== 'object') return content;
-    for (const field of Object.keys(content) as SemesterHomeField[]) {
-      const value = (saved as Record<string, unknown>)[field];
-      if (typeof value !== 'string') continue;
-      if (field.endsWith('Path') && !isSemesterHomePath(value)) continue;
-      if (field.endsWith('Image') && value && !/^https:\/\//i.test(value)) continue;
-      content[field] = value;
-    }
+    return raw !== null && JSON.parse(raw)?.pendingRevision === revision;
+  } catch {
+    return false;
+  }
+}
+export function readSemesterHomeContent(): SemesterHomeContent {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (raw) return normalizeSemesterHomeContent(JSON.parse(raw));
   } catch {
     // La plantilla base sigue disponible si el navegador no puede leer el borrador.
+  }
+  return { ...semesterHomeDefaults };
+}
+
+export function normalizeSemesterHomeContent(saved: unknown): SemesterHomeContent {
+  const content = { ...semesterHomeDefaults };
+  if (!saved || typeof saved !== 'object') return content;
+  for (const field of Object.keys(content) as SemesterHomeField[]) {
+    const value = (saved as Record<string, unknown>)[field];
+    if (typeof value !== 'string') continue;
+    if (field.endsWith('Path') && !isSemesterHomePath(value)) continue;
+    if (field.endsWith('Image') && value && !/^https:\/\//i.test(value)) continue;
+    content[field] = value;
   }
   return content;
 }

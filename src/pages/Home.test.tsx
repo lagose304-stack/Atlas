@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import Home from './Home';
-import { saveSemesterHomeContent, semesterHomeDefaults } from './home/semesterHomeContent';
+import { saveSemesterHomeContent, semesterHomeDefaults, semesterTemplatePageKey } from './home/semesterHomeContent';
 import { createDefaultBlockContent } from '../components/blocks/blockRegistry';
 import { createEmptyCanvasDoc } from '../editor2/domain/defaults';
 import { fromPuckData, toPuckData } from '../editor2/adapters/puck';
@@ -124,7 +124,7 @@ describe('Datos histológicos publicados en el inicio', () => {
     expect(screen.getByRole('heading', { name: 'Hecho con tiempo, para quien apenas empieza.' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Ampliar:/ })).not.toBeInTheDocument();
     expect(screen.getAllByRole('heading', { name: 'Lámina pendiente de selección' })).toHaveLength(2);
-    expect(mocks.getPublicDoc).not.toHaveBeenCalled();
+    expect(mocks.getPublicDoc).not.toHaveBeenCalledWith('home');
     expect(mocks.getBlocks).not.toHaveBeenCalled();
   });
 
@@ -144,5 +144,24 @@ describe('Datos histológicos publicados en el inicio', () => {
     render(<MemoryRouter initialEntries={['/']}><Home /></MemoryRouter>);
     expect(await screen.findByRole('img', { name: 'Lámina guardada en el editor' })).toBeInTheDocument();
     expect(mocks.getPublicDoc).not.toHaveBeenCalled();
+  });
+
+  it('muestra las láminas publicadas en un navegador sin selección local', async () => {
+    mocks.getBlocks.mockResolvedValue([]);
+    mocks.getPublicDoc.mockImplementation(async pageKey => pageKey === semesterTemplatePageKey ? {
+      pageKey,
+      versionId: 'published-template',
+      versionNumber: 1,
+      publishedAt: '2026-12-06T00:00:00.000Z',
+      doc: {
+        ...createEmptyCanvasDoc(pageKey),
+        semesterTemplateContent: {
+          firstPlateImage: 'https://fixture.r2.dev/placas/fixture/73.webp',
+          firstPlateTitle: 'Lámina publicada',
+        },
+      },
+    } : null);
+    render(<MemoryRouter><Home /></MemoryRouter>);
+    expect(await screen.findByRole('img', { name: 'Lámina publicada' })).toBeInTheDocument();
   });
 });

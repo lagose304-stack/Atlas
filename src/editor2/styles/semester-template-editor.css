@@ -17,6 +17,18 @@
 
 .e2-semester-template__plate-control { margin-top: 8px; }
 
+.e2-semester-template__toolbar > p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--e2-muted);
+  font-size: .875rem;
+}
+
+.e2-semester-template__toolbar button:disabled {
+  opacity: .65;
+  cursor: default;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .e2-semester-template__toolbar .e2-button { transition: none; }
 }

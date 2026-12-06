@@ -10,7 +10,9 @@ import { getRenderableBlocks } from '../services/contentPublication';
 import { hasPermission } from '../security/permissions';
 import type { ContentBlock } from '../types/contentBlocks';
 import { ActiveHomeVersion, getHomeVersion } from './home/versions';
-import { readSemesterHomeContent, semesterGallerySlots } from './home/semesterHomeContent';
+import {
+  normalizeSemesterHomeContent, readSemesterHomeContent, semesterGallerySlots, semesterTemplatePageKey,
+} from './home/semesterHomeContent';
 import '../styles/home.css';
 
 function HomeEditorialBlocks() {
@@ -56,14 +58,22 @@ export default function Home() {
   const canPreview = import.meta.env.DEV || (isAuthenticated && hasPermission(user?.rol, 'editar_paginas'));
   const requestedVersion = canPreview ? getHomeVersion(searchParams.get('portada')) : undefined;
   const previewDoc = useEditor2PreviewDoc('home');
-  const templateContent = canPreview ? readSemesterHomeContent() : undefined;
-  const showLocalTemplate = import.meta.env.DEV && templateContent !== undefined && (
-    Boolean(templateContent.heroPlateImage) || semesterGallerySlots.some(slot => Boolean(templateContent[`${slot}Image`]))
+  const localContent = canPreview ? readSemesterHomeContent() : undefined;
+  const hasLocalSelection = localContent !== undefined && (
+    Boolean(localContent.heroPlateImage) || semesterGallerySlots.some(slot => Boolean(localContent[`${slot}Image`]))
   );
+  const showLocalTemplate = import.meta.env.DEV && hasLocalSelection;
   const forceCode = requestedVersion !== undefined || showLocalTemplate;
   const publication = useResolvedEditor2Publication('home', Boolean(forceCode || previewDoc));
   const editorDoc = previewDoc ?? (forceCode ? undefined : publication?.doc);
   const showCode = !editorDoc && (forceCode || publication === null);
+  const useLocalContent = showLocalTemplate || (requestedVersion !== undefined && hasLocalSelection);
+  const templatePublication = useResolvedEditor2Publication(semesterTemplatePageKey, !showCode || useLocalContent);
+  const templateContent = useLocalContent
+    ? localContent
+    : templatePublication?.doc.semesterTemplateContent
+      ? normalizeSemesterHomeContent(templatePublication.doc.semesterTemplateContent)
+      : undefined;
   const CodeVersion = requestedVersion?.Component ?? ActiveHomeVersion;
 
   useEffect(() => {

@@ -507,6 +507,7 @@ const currentDocSchema = z.strictObject({
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'pageKey solo admite minúsculas, números y guiones'),
   pageTheme: pageThemeSchema.optional(),
   replacesHomeContent: z.literal(true).optional(),
+  semesterTemplateContent: z.record(z.string().max(80), z.string().max(4000)).optional(),
   root: rootCanvasNodeSchema,
 });
 
