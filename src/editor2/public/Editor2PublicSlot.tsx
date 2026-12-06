@@ -1,9 +1,34 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
+import type { CanvasDoc } from '../domain/schema';
 import type { Editor2PublicDoc } from '../services/editor2Api';
 import { useEditor2PreviewDoc } from './previewDoc';
 import { getCachedPublicDoc, loadCachedPublicDoc, type PublicDocLoader } from './publicDocCache';
 
 const LazyEditor2Renderer = lazy(() => import('../render/Editor2Renderer'));
+
+export function useResolvedEditor2Publication(
+  pageKey: string | null | undefined,
+  skip = false,
+  loadPublicDoc?: PublicDocLoader,
+): Editor2PublicDoc | null | undefined {
+  const [resolved, setResolved] = useState(() => ({ pageKey, publication: getCachedPublicDoc(pageKey) }));
+
+  useEffect(() => {
+    if (skip) return;
+    let active = true;
+    const cached = getCachedPublicDoc(pageKey);
+    if (cached !== undefined) {
+      setResolved({ pageKey, publication: cached });
+    } else {
+      void loadCachedPublicDoc(pageKey, loadPublicDoc).then((publication) => {
+        if (active) setResolved({ pageKey, publication });
+      });
+    }
+    return () => { active = false; };
+  }, [pageKey, skip, loadPublicDoc]);
+
+  return resolved.pageKey === pageKey ? resolved.publication : getCachedPublicDoc(pageKey);
+}
 
 export type Editor2PublicSlotProps = {
   /** Clave canónica de la página en Editor 2.0 (`home`, `temario`, `tema-1`, `subtema-5`, etc.). */
@@ -14,11 +39,35 @@ export type Editor2PublicSlotProps = {
   className?: string;
   /** Etiqueta accesible opcional cuando el slot actúa como región editorial. */
   ariaLabel?: string;
-  /** Notifica al consumidor si la página resolvió contenido v2 publicado (`true`) o cayó a v1 (`false`). */
-  onResolved?: (hasV2: boolean) => void;
+  /** Notifica al consumidor qué publicación se resolvió, o null si emplea el respaldo. */
+  onResolved?: (publication: Editor2PublicDoc | null) => void;
   /** Inyección opcional para pruebas unitarias. */
   loadPublicDoc?: PublicDocLoader;
 };
+
+export function Editor2PublicContent({
+  doc, versionNumber, className, ariaLabel, fallback,
+}: {
+  doc: CanvasDoc;
+  versionNumber?: number;
+  className?: string;
+  ariaLabel?: string;
+  fallback?: React.ReactNode;
+}) {
+  return (
+    <Suspense fallback={fallback}>
+      <div
+        className={className}
+        aria-label={ariaLabel}
+        data-editor2-public-slot={doc.pageKey}
+        data-editor2-version={versionNumber}
+        data-editor2-preview={versionNumber === undefined ? '' : undefined}
+      >
+        <LazyEditor2Renderer doc={doc} variant="public" />
+      </div>
+    </Suspense>
+  );
+}
 
 /**
  * Puente público progresivo de Fase 3.
@@ -35,47 +84,15 @@ const Editor2PublicSlot: React.FC<Editor2PublicSlotProps> = ({
   loadPublicDoc,
 }) => {
   const previewDoc = useEditor2PreviewDoc(pageKey);
-  const [publicDoc, setPublicDoc] = useState<Editor2PublicDoc | null>(() => {
-    const cached = getCachedPublicDoc(pageKey);
-    return cached ?? null;
-  });
+  const publicDoc = useResolvedEditor2Publication(pageKey, Boolean(previewDoc), loadPublicDoc);
 
   useEffect(() => {
-    if (previewDoc) return;
-    let active = true;
-    const cached = getCachedPublicDoc(pageKey);
-    if (cached !== undefined) {
-      setPublicDoc(cached);
-      onResolved?.(cached !== null);
-      return () => {
-        active = false;
-      };
-    }
-
-    setPublicDoc(null);
-    void loadCachedPublicDoc(pageKey, loadPublicDoc).then((result) => {
-      if (!active) return;
-      setPublicDoc(result);
-      onResolved?.(result !== null);
-    });
-
-    return () => {
-      active = false;
-    };
-  }, [pageKey, loadPublicDoc, onResolved, previewDoc]);
+    if (!previewDoc && publicDoc !== undefined) onResolved?.(publicDoc);
+  }, [onResolved, previewDoc, publicDoc]);
 
   if (previewDoc) {
     return (
-      <Suspense fallback={<>{fallback}</>}>
-        <div
-          className={className}
-          aria-label={ariaLabel}
-          data-editor2-public-slot={previewDoc.pageKey}
-          data-editor2-preview=""
-        >
-          <LazyEditor2Renderer doc={previewDoc} variant="public" />
-        </div>
-      </Suspense>
+      <Editor2PublicContent doc={previewDoc} fallback={fallback} className={className} ariaLabel={ariaLabel} />
     );
   }
 
@@ -84,16 +101,10 @@ const Editor2PublicSlot: React.FC<Editor2PublicSlotProps> = ({
   }
 
   return (
-    <Suspense fallback={<>{fallback}</>}>
-      <div
-        className={className}
-        aria-label={ariaLabel}
-        data-editor2-public-slot={publicDoc.pageKey}
-        data-editor2-version={publicDoc.versionNumber}
-      >
-        <LazyEditor2Renderer doc={publicDoc.doc} variant="public" />
-      </div>
-    </Suspense>
+    <Editor2PublicContent
+      doc={publicDoc.doc} versionNumber={publicDoc.versionNumber}
+      fallback={fallback} className={className} ariaLabel={ariaLabel}
+    />
   );
 };
 

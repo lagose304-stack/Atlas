@@ -1,0 +1,502 @@
+@font-face {
+  font-family: Lora;
+  src: url('../../assets/fonts/semester-hero/lora-bold.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Lora;
+  src: url('../../assets/fonts/semester-hero/lora-bold-italic.woff2') format('woff2');
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Raleway;
+  src: url('../../assets/fonts/semester-hero/raleway.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+.semester-hero {
+  --bg: #070f24;
+  --bg-2: #0c1838;
+  --ink: #ffffff;
+  --muted: #b7c3da;
+  --dim: #6f7fa3;
+  --cyan: #8fe3e6;
+  --glow: #7fd8ff;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  min-height: var(--semester-section-height);
+  display: grid;
+  grid-template-columns: minmax(0,1.1fr) minmax(0,1fr);
+  align-items: center;
+  gap: 40px;
+  padding: 48px clamp(24px,6.5vw,120px) 48px clamp(24px,6.7vw,120px);
+  color: var(--ink);
+  font-family: Raleway, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(900px 520px at 72% 45%, rgba(120,80,200,.35), transparent 65%),
+    radial-gradient(600px 400px at 95% 90%, rgba(60,110,220,.25), transparent 70%),
+    linear-gradient(90deg,var(--bg) 0%, var(--bg-2) 60%, #121a44 100%);
+}
+
+.semester-hero * {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.semester-hero::before {
+  content: '';
+  position: absolute;
+  inset: -60px -60px -60px 45%;
+  z-index: -2;
+  background: var(--semester-hero-image, none) center / cover;
+  filter: blur(40px) saturate(1.2);
+  opacity: .28;
+  mask-image: linear-gradient(90deg, transparent, black 35%);
+}
+
+.semester-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(160,190,255,.12) 1px,transparent 1px);
+  background-size: 22px 22px;
+  -webkit-mask-image: linear-gradient(90deg,#000 0%,transparent 30%,transparent 80%,#000 100%);
+  mask-image: linear-gradient(90deg,#000 0%,transparent 30%,transparent 80%,#000 100%);
+}
+
+.semester-hero .semester-hero__hud {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.semester-hero .semester-hero__hud-left {
+  left: 0;
+  top: 80px;
+  width: 110px;
+}
+
+.semester-hero .semester-hero__copy {
+  position: relative;
+  z-index: 2;
+  max-width: 760px;
+}
+
+.semester-hero :is(.semester-hero__tag, .semester-hero__lead, .semester-hero__sign, .semester-hero__slide) {
+  font-family: Raleway, system-ui, sans-serif;
+}
+
+.semester-hero .semester-hero__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: #1a2340;
+  padding: 8px 16px;
+  border-radius: 5px;
+  transform: rotate(-2.5deg);
+  background: linear-gradient(180deg,#e9eefc,#c9d3f0);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.6) inset,0 6px 20px rgba(140,170,255,.35),0 0 24px rgba(140,170,255,.25);
+}
+
+.semester-hero .semester-hero__tag::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #1a2340;
+}
+
+.semester-hero h1 {
+  margin-top: 26px;
+  font-family: Lora,Georgia,serif;
+  font-weight: 700;
+  font-size: clamp(34px,4.9vw,88px);
+  line-height: 1.02;
+  letter-spacing: -.025em;
+  text-shadow: 0 4px 30px rgba(0,0,0,.45);
+}
+
+.semester-hero h1 em {
+  font-family: inherit;
+  font-weight: inherit;
+  font-style: italic;
+  display: inline-block;
+  padding-right: .08em;
+  background: linear-gradient(90deg,#8fe3e6 0%,#9aa8f0 45%,#d08be6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 18px rgba(180,140,255,.25));
+}
+
+.semester-hero .semester-hero__lead {
+  margin-top: 22px;
+  font-size: clamp(16px,1.45vw,23px);
+  line-height: 1.6;
+  color: var(--muted);
+  max-width: 610px;
+}
+
+.semester-hero .semester-hero__lead strong {
+  color: #fff;
+  font-weight: 700;
+}
+
+.semester-hero .semester-hero__actions {
+  margin-top: 30px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.semester-hero .semester-hero__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 18px/1 Raleway,sans-serif;
+  padding: 19px 30px;
+  border-radius: 999px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform .2s, box-shadow .2s;
+}
+
+.semester-hero .semester-hero__btn-primary {
+  color: #141c3a;
+  background: linear-gradient(180deg,#f1f4ff,#c3cdee);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.7) inset,0 8px 28px rgba(140,170,255,.45),0 0 30px rgba(140,170,255,.3);
+}
+
+.semester-hero .semester-hero__btn-ghost {
+  color: #d8e2ff;
+  border: 1.5px solid rgba(170,195,255,.45);
+  background: rgba(20,30,70,.35);
+  box-shadow: 0 0 22px rgba(120,150,255,.12) inset;
+}
+
+.semester-hero .semester-hero__btn:hover {
+  transform: translateY(-2px);
+}
+
+.semester-hero .semester-hero__btn-primary:hover {
+  box-shadow: 0 0 0 1px rgba(255,255,255,.7) inset,0 12px 36px rgba(140,170,255,.6),0 0 40px rgba(140,170,255,.4);
+}
+
+.semester-hero .semester-hero__sign {
+  margin-top: 28px;
+  font-size: 17px;
+  color: var(--dim);
+}
+
+.semester-hero .semester-hero__sign span {
+  color: #d6def0;
+}
+
+.semester-hero .semester-hero__viewer {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.semester-hero .semester-hero__stage {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  align-items: center;
+  gap: 30px;
+}
+
+.semester-hero .semester-hero__frame {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 36px 30px;
+  border-radius: 14px;
+  background: linear-gradient(180deg,rgba(90,110,180,.22),rgba(40,55,110,.18));
+  border: 1.5px solid rgba(170,200,255,.45);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.06) inset,0 0 40px rgba(120,170,255,.25),0 30px 80px rgba(0,0,0,.5);
+  backdrop-filter: blur(8px);
+}
+
+.semester-hero .semester-hero__frame .semester-hero__spark {
+  position: absolute;
+  width: 90px;
+  height: 3px;
+  border-radius: 3px;
+  background: radial-gradient(closest-side,#fff,var(--glow) 40%,transparent);
+  filter: blur(.5px);
+  box-shadow: 0 0 18px 4px rgba(127,216,255,.55);
+}
+
+.semester-hero .semester-hero__spark.semester-hero__t {
+  top: -2px;
+  left: 16%;
+}
+
+.semester-hero .semester-hero__spark.semester-hero__b {
+  bottom: -2px;
+  left: 46%;
+}
+
+.semester-hero .semester-hero__spark.semester-hero__l {
+  left: -2px;
+  top: 22%;
+  width: 3px;
+  height: 70px;
+  background: radial-gradient(closest-side,#fff,var(--glow) 40%,transparent);
+}
+
+.semester-hero .semester-hero__spark.semester-hero__r {
+  right: -2px;
+  top: 62%;
+  width: 3px;
+  height: 70px;
+  background: radial-gradient(closest-side,#fff,var(--glow) 40%,transparent);
+}
+
+.semester-hero .semester-hero__ruler {
+  position: absolute;
+  left: 30px;
+  right: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 14px;
+}
+
+.semester-hero .semester-hero__ruler.semester-hero__top {
+  top: 11px;
+}
+
+.semester-hero .semester-hero__ruler.semester-hero__bottom {
+  bottom: 11px;
+  justify-content: center;
+}
+
+.semester-hero .semester-hero__ticks {
+  flex: 1;
+  height: 10px;
+  background: repeating-linear-gradient(90deg,rgba(190,210,255,.55) 0 1px,transparent 1px 16px);
+}
+
+.semester-hero .semester-hero__ruler.semester-hero__bottom .semester-hero__ticks {
+  flex: 0 0 40%;
+}
+
+.semester-hero .semester-hero__ruler .semester-hero__meta {
+  font: 500 14px/1 Raleway,sans-serif;
+  color: #cfe0ff;
+  letter-spacing: .03em;
+  white-space: nowrap;
+}
+
+.semester-hero .semester-hero__vruler {
+  position: absolute;
+  top: 36px;
+  bottom: 36px;
+  width: 10px;
+  background: repeating-linear-gradient(180deg,rgba(190,210,255,.45) 0 1px,transparent 1px 18px);
+}
+
+.semester-hero .semester-hero__vruler.semester-hero__l {
+  left: 10px;
+}
+
+.semester-hero .semester-hero__vruler.semester-hero__r {
+  right: 10px;
+}
+
+.semester-hero .semester-hero__specimen {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 552/364;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1.5px solid rgba(160,220,255,.7);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.15) inset,0 0 26px rgba(127,216,255,.45);
+  background: #e9d6ee;
+  cursor: zoom-in;
+}
+
+.semester-hero .semester-hero__specimen img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.semester-hero .semester-hero__specimen--empty {
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--bg-2);
+  color: var(--muted);
+  text-align: center;
+  cursor: default;
+}
+
+.semester-hero .semester-hero__specimen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 50px rgba(20,20,60,.45);
+  pointer-events: none;
+}
+
+.semester-hero .semester-hero__focus {
+  position: relative;
+  width: 34px;
+  height: 380px;
+  flex: 0 0 34px;
+  border-radius: 20px;
+  border: 1.5px solid rgba(170,200,255,.4);
+  background: rgba(25,40,90,.45);
+  box-shadow: 0 0 18px rgba(120,170,255,.18) inset;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 0;
+  pointer-events: none;
+}
+
+.semester-hero .semester-hero__focus .semester-hero__lbl {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font: 600 11px/1 Raleway,sans-serif;
+  letter-spacing: .18em;
+  color: #c3d3f5;
+}
+
+.semester-hero .semester-hero__focus .semester-hero__rail {
+  position: relative;
+  flex: 1;
+  width: 2px;
+  margin: 12px 0;
+  background: repeating-linear-gradient(180deg,rgba(190,210,255,.6) 0 2px,transparent 2px 12px);
+}
+
+.semester-hero .semester-hero__rail::after {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  transform: translate(-50%,-50%);
+  content: '';
+  background: radial-gradient(circle,#fff 0 25%,#8ff0ff 45%,#38b6ff 75%);
+  box-shadow: 0 0 0 5px rgba(127,216,255,.18),0 0 24px 6px rgba(127,216,255,.75);
+}
+
+.semester-hero .semester-hero__slide {
+  margin-top: 18px;
+  margin-right: 64px;
+  display: flex;
+  align-items: stretch;
+  width: min(470px,90%);
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid rgba(190,210,255,.45);
+  box-shadow: 0 14px 34px rgba(0,0,0,.45),0 0 22px rgba(127,170,255,.18);
+}
+
+.semester-hero .semester-hero__slide .semester-hero__label {
+  flex: 1;
+  padding: 11px 16px;
+  background: linear-gradient(180deg,#eef1f8,#d5dbea);
+  color: #1a2340;
+}
+
+.semester-hero .semester-hero__slide .semester-hero__label strong {
+  display: block;
+  font: 700 19px/1.15 Lora,serif;
+}
+
+.semester-hero .semester-hero__slide .semester-hero__label small {
+  font-size: 13px;
+  color: #4a5677;
+}
+
+.semester-hero :is(a, button):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+@media (max-width: 980px) {
+  .semester-hero {
+    grid-template-columns: 1fr;
+    padding-top: 56px;
+    padding-bottom: 56px;
+  }
+  .semester-hero .semester-hero__hud-left {
+    display: none;
+  }
+  .semester-hero .semester-hero__focus {
+    height: 280px;
+  }
+  .semester-hero .semester-hero__slide {
+    margin-right: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .semester-hero .semester-hero__focus {
+    display: none;
+  }
+  .semester-hero .semester-hero__frame {
+    padding: 28px 20px;
+  }
+  .semester-hero .semester-hero__ruler {
+    left: 20px;
+    right: 20px;
+  }
+  .semester-hero .semester-hero__ruler .semester-hero__meta {
+    font-size: 12px;
+  }
+  .semester-hero .semester-hero__btn {
+    font-size: 16px;
+    padding: 16px 22px;
+  }
+  .semester-hero h1 {
+    white-space: normal;
+    font-size: 44px;
+  }
+  .semester-hero .semester-hero__slide {
+    width: 100%;
+  }
+  .semester-hero .semester-hero__slide .semester-hero__label {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .semester-hero .semester-hero__btn { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .semester-hero h1 em { color: CanvasText; }
+}

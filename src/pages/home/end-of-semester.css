@@ -1,0 +1,163 @@
+@font-face {
+  font-family: 'Atlas Semester';
+  src: url('../../assets/fonts/weekly-slide/fraunces-600-800.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 600 800;
+  font-display: swap;
+}
+
+.semester-home {
+  --semester-section-height: 592px;
+  --ink: #102b45;
+  --teal: #086b77;
+  --surface: #edf5fa;
+  width: 100%;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.semester-home :where(h1, h2, h3, p, figure) { margin: 0; }
+.semester-home :where(h1, h2, h3, p) { overflow-wrap: anywhere; }
+
+.semester-home :where(h1, h2, h3) {
+  color: inherit;
+  font-family: 'Atlas Semester', Georgia, serif;
+  font-weight: 650;
+  letter-spacing: -.045em;
+  line-height: 1.04;
+}
+
+.semester-home em {
+  color: var(--teal);
+  font-family: Georgia, serif;
+  font-weight: 400;
+}
+
+.semester-home :where(a, button, input):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
+.semester-home__signoff {
+  --signoff-ink: #0b1536;
+  --signoff-navy: #22306a;
+  --signoff-night: #0d1738;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(64px, 8vw, 110px) clamp(20px, 6vw, 120px) clamp(72px, 8vw, 120px);
+  color: var(--signoff-ink);
+  text-align: center;
+  -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(700px 360px at 50% 0%, rgb(143 227 230 / 30%), transparent 70%),
+    radial-gradient(800px 420px at 100% 100%, rgb(185 138 240 / 22%), transparent 70%),
+    radial-gradient(600px 360px at 0% 100%, rgb(127 170 255 / 18%), transparent 70%),
+    linear-gradient(180deg, #f6f8ff, #eef2fc);
+}
+
+.semester-home__signoff::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(rgb(70 90 160 / 12%) 1px, transparent 1px) 0 0 / 22px 22px;
+  mask-image: radial-gradient(ellipse at center, transparent 35%, black 85%);
+  pointer-events: none;
+  content: '';
+}
+
+.semester-home__signoff-rule {
+  position: relative;
+  width: min(360px, 70%);
+  height: 10px;
+  margin: 0 auto 34px;
+  background: repeating-linear-gradient(90deg, rgb(60 80 160 / 45%) 0 1px, transparent 1px 14px);
+  pointer-events: none;
+}
+
+.semester-home__signoff-rule::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 25%, #8ff0ff 45%, #38b6ff 75%);
+  box-shadow: 0 0 0 5px rgb(127 216 255 / 20%), 0 0 20px 5px rgb(127 216 255 / 70%);
+  transform: translate(-50%, -50%);
+  content: '';
+}
+
+.semester-home__signoff h2 {
+  font: 700 clamp(40px, 6.2vw, 112px)/1.02 Lora, Georgia, serif;
+  letter-spacing: -.03em;
+}
+
+.semester-home__signoff h2 em {
+  padding-right: .08em;
+  color: #3f4f9e;
+  font-family: inherit;
+  font-weight: inherit;
+}
+
+@supports (background-clip: text) {
+  .semester-home__signoff h2 em {
+    background: linear-gradient(90deg, #2bb5bd, #7a86e6 50%, #c06ddc);
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+.semester-home__signoff p {
+  max-width: 520px;
+  margin: 26px auto 0;
+  color: #4b587c;
+  font: 400 clamp(16px, 1.35vw, 21px)/1.65 Raleway, system-ui, sans-serif;
+}
+
+.semester-home__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 34px;
+}
+
+.semester-home__actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 17px 30px;
+  border-radius: 999px;
+  font: 600 16px/1 Raleway, sans-serif;
+  text-decoration: none;
+}
+
+.semester-home__primary {
+  background: linear-gradient(180deg, var(--signoff-navy), var(--signoff-night));
+  box-shadow: 0 10px 28px rgb(20 35 90 / 35%), 0 0 26px rgb(127 170 255 / 25%);
+  color: #fff;
+}
+
+.semester-home__primary:focus-visible { outline-color: var(--signoff-night); }
+
+.semester-home__secondary {
+  border: 1.5px solid rgb(40 60 130 / 45%);
+  background: rgb(255 255 255 / 60%);
+  box-shadow: 0 0 0 1px #fff inset;
+  color: var(--signoff-ink);
+}
+
+.semester-home__secondary:hover {
+  box-shadow: 0 0 0 1px #fff inset, 0 8px 24px rgb(60 80 170 / 20%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .semester-home__actions a { transition: transform .2s ease-out, box-shadow .2s ease-out; }
+  .semester-home__actions a:hover { transform: translateY(-2px); }
+}
+
+@media (forced-colors: active) {
+  .semester-home__signoff h2 em { color: CanvasText; }
+}

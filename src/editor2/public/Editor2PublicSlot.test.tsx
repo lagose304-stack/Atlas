@@ -31,7 +31,8 @@ describe('Editor2PublicSlot y caché pública (Fase 3 — Parte 1)', () => {
   });
 
   it('renderiza Editor2Renderer en modo public cuando existe publicación v2', async () => {
-    const loader = vi.fn().mockResolvedValue(makePublicDoc('tema-4', 3));
+    const publication = makePublicDoc('tema-4', 3);
+    const loader = vi.fn().mockResolvedValue(publication);
     const onResolved = vi.fn();
 
     render(
@@ -47,7 +48,7 @@ describe('Editor2PublicSlot y caché pública (Fase 3 — Parte 1)', () => {
     expect(renderer).toHaveTextContent('Render v2: tema-4');
     expect(renderer).toHaveAttribute('data-variant', 'public');
     expect(screen.queryByTestId('v1-fallback')).not.toBeInTheDocument();
-    expect(onResolved).toHaveBeenCalledWith(true);
+    expect(onResolved).toHaveBeenCalledWith(publication);
     expect(loader).toHaveBeenCalledTimes(1);
   });
 
@@ -65,7 +66,7 @@ describe('Editor2PublicSlot y caché pública (Fase 3 — Parte 1)', () => {
     );
 
     await waitFor(() => {
-      expect(onResolved).toHaveBeenCalledWith(false);
+      expect(onResolved).toHaveBeenCalledWith(null);
     });
     expect(screen.getByTestId('v1-fallback')).toBeInTheDocument();
     expect(screen.queryByTestId('mock-editor2-renderer')).not.toBeInTheDocument();
@@ -85,7 +86,7 @@ describe('Editor2PublicSlot y caché pública (Fase 3 — Parte 1)', () => {
     );
 
     await waitFor(() => {
-      expect(onResolved).toHaveBeenCalledWith(false);
+      expect(onResolved).toHaveBeenCalledWith(null);
     });
     expect(screen.getByTestId('v1-fallback')).toBeInTheDocument();
     expect(screen.queryByTestId('mock-editor2-renderer')).not.toBeInTheDocument();

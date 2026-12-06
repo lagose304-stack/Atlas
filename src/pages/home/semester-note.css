@@ -1,0 +1,183 @@
+.semester-note-wrap {
+  padding: 24px clamp(12px, 2vw, 32px);
+  background: #eef2fc;
+}
+
+.semester-note {
+  --note-night: #070f24;
+  --note-navy: #0c1838;
+  --note-text: #b7c3da;
+  --note-dim: #7f8fb3;
+  --note-cyan: #8fe3e6;
+  --note-glow: #7fd8ff;
+  --note-white: #fff;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, .78fr) minmax(0, 1.22fr);
+  align-items: start;
+  gap: clamp(28px, 4vw, 64px);
+  padding: clamp(32px, 3.6vw, 56px) clamp(20px, 3.8vw, 64px);
+  border-radius: 28px;
+  color: var(--note-white);
+  -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(800px 480px at 85% 30%, rgb(120 80 200 / 30%), transparent 65%),
+    radial-gradient(600px 400px at 0% 100%, rgb(60 110 220 / 20%), transparent 70%),
+    linear-gradient(110deg, var(--note-night) 0%, var(--note-navy) 65%, #121a44 100%);
+}
+
+.semester-note::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(rgb(160 190 255 / 12%) 1px, transparent 1px) 0 0 / 22px 22px;
+  mask-image: linear-gradient(90deg, black, transparent 45%);
+  pointer-events: none;
+  content: '';
+}
+
+.semester-note__quote {
+  position: absolute;
+  z-index: -1;
+  right: 4%;
+  bottom: -120px;
+  color: rgb(160 170 255 / 6%);
+  font: 700 520px/1 Lora, serif;
+  pointer-events: none;
+}
+
+.semester-note :is(.semester-note__tag, .semester-note__signature, .semester-note__link, .semester-note__text p) {
+  font-family: Raleway, system-ui, sans-serif;
+}
+
+.semester-note__tag {
+  display: inline-block;
+  padding: 8px 16px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #e9eefc, #c9d3f0);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 60%) inset, 0 6px 20px rgb(140 170 255 / 35%), 0 0 24px rgb(140 170 255 / 25%);
+  color: #1a2340;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  transform: rotate(-2.5deg);
+}
+
+.semester-note h2 {
+  margin-top: 22px;
+  font: 700 clamp(36px, 4.2vw, 66px)/1.04 Lora, Georgia, serif;
+  letter-spacing: -.025em;
+  text-shadow: 0 4px 30px rgb(0 0 0 / 45%);
+}
+
+.semester-note h2 em {
+  padding-right: .08em;
+  color: var(--note-cyan);
+  font-family: inherit;
+  font-weight: inherit;
+}
+
+@supports (background-clip: text) {
+  .semester-note h2 em {
+    background: linear-gradient(90deg, var(--note-cyan), #9aa8f0 45%, #d08be6);
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+.semester-note .semester-note__signature {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 24px;
+  color: var(--note-dim);
+  font-size: 16px;
+}
+
+.semester-note__signature::before {
+  flex: 0 0 44px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--note-cyan), transparent);
+  content: '';
+}
+
+.semester-note__signature strong {
+  color: #dfe8f7;
+  font-weight: 600;
+}
+
+.semester-note__text {
+  position: relative;
+  padding-left: clamp(24px, 2.2vw, 38px);
+}
+
+@media (width > 900px) {
+  .semester-note__text::before {
+    position: absolute;
+    inset: 6px auto 6px 0;
+    width: 2px;
+    border-radius: 2px;
+    background: linear-gradient(180deg, transparent, var(--note-glow) 30% 70%, transparent);
+    box-shadow: 0 0 14px 2px rgb(127 216 255 / 50%);
+    content: '';
+  }
+}
+
+.semester-note__text p {
+  max-width: 690px;
+  color: var(--note-text);
+  font-size: clamp(16px, 1.17vw, 18px);
+  line-height: 1.6;
+}
+
+.semester-note__text p + p { margin-top: 14px; }
+
+.semester-note .semester-note__text .semester-note__lead {
+  color: var(--note-white);
+  font: italic 700 clamp(20px, 1.6vw, 24px)/1.4 Lora, serif;
+}
+
+.semester-note__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 14px 24px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f1f4ff, #c3cdee);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 70%) inset, 0 8px 28px rgb(140 170 255 / 45%), 0 0 30px rgb(140 170 255 / 30%);
+  color: #141c3a;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.semester-note__link svg { flex: none; }
+.semester-note .semester-note__link:focus-visible { outline-color: var(--note-cyan); }
+
+.semester-note__link:hover {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 70%) inset, 0 12px 36px rgb(140 170 255 / 60%), 0 0 40px rgb(140 170 255 / 40%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .semester-note__link { transition: transform .2s ease-out, box-shadow .2s ease-out; }
+  .semester-note__link:hover { transform: translateY(-2px); }
+}
+
+@media (width <= 900px) {
+  .semester-note {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    border-radius: 20px;
+  }
+
+  .semester-note__quote { bottom: -60px; font-size: 320px; }
+  .semester-note__text { padding-left: 0; }
+}
+
+@media (forced-colors: active) {
+  .semester-note h2 em { color: CanvasText; }
+}

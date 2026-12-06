@@ -13,6 +13,15 @@ import TemplateDrawer from '../components/TemplateDrawer';
 import ThemeDrawer from '../components/ThemeDrawer';
 import VersionDrawer from '../components/VersionDrawer';
 import { pageKeySchema } from '../domain/schema';
+import {
+  downloadSemesterDraft,
+  isSemesterDraftAvailable,
+  readSemesterDraft,
+  saveSemesterDraft,
+  SEMESTER_DRAFT_KEY,
+  SEMESTER_DRAFT_PARAM,
+  SEMESTER_DRAFT_TITLE,
+} from '../drafts/semesterHomeStorage';
 import PageBreadcrumb from '../navigation/PageBreadcrumb';
 import {
   EDITOR2_HOME_PATH,
@@ -24,10 +33,11 @@ import {
 } from '../services/pageIndex';
 import { useEditor2Store } from '../store/editor2Store';
 import { draftStorageKey, writePendingDraft } from '../store/draftCache';
+import HomeCodeVersions from './HomeCodeVersions';
+import SemesterHomeTemplateEditor from './SemesterHomeTemplateEditor';
 import '../styles/editor2.css';
 
-
-
+const homeCanvasPath = '/editor-paginas-v2/p/home?lienzo=1';
 const kindLabelFor = (page: Editor2PageSummary | undefined): string => {
   if (page?.kind === 'tema') return 'Tema';
   if (page?.kind === 'subtema') return 'Subtema';
@@ -35,7 +45,20 @@ const kindLabelFor = (page: Editor2PageSummary | undefined): string => {
   return 'Página';
 };
 
-const Editor2Workspace: React.FC = () => {
+function saveLocalWorkspace() {
+  const state = useEditor2Store.getState();
+  if (!state.doc) return false;
+  try {
+    if (!saveSemesterDraft(state.doc)) return false;
+    state.markSaved();
+    return true;
+  } catch {
+    state.markSaveError('El navegador no permitió guardar el borrador local.');
+    return false;
+  }
+}
+
+const CanvasWorkspace: React.FC = () => {
   const actorId = useAuth().user?.id;
   const { pageKey } = useParams<{ pageKey: string }>();
   const [searchParams] = useSearchParams();
@@ -79,6 +102,8 @@ const Editor2Workspace: React.FC = () => {
 
   const parsedKey = pageKeySchema.safeParse(pageKey);
   const parsedPageKey = parsedKey.success ? parsedKey.data : null;
+  const editingLocalDraft = import.meta.env.DEV && parsedPageKey === 'home'
+    && searchParams.get('borrador') === SEMESTER_DRAFT_PARAM;
   const versionInfo = readVersionParam(searchParams.get('version'));
   const requestNavigation = useCallback((go: () => void) => {
     if (useEditor2Store.getState().dirty) setPendingNavigation(() => go);
@@ -102,7 +127,7 @@ const Editor2Workspace: React.FC = () => {
 
   const saveAndLeave = async () => {
     const state = useEditor2Store.getState();
-    if (state.dirty && !await state.saveDraftNow()) return false;
+    if (state.dirty && !(editingLocalDraft ? saveLocalWorkspace() : await state.saveDraftNow())) return false;
     const current = useEditor2Store.getState();
     if (current.workspaceEpoch !== state.workspaceEpoch || current.dirty) return false;
     leaveWorkspace();
@@ -134,12 +159,32 @@ const Editor2Workspace: React.FC = () => {
     setPendingNavigation(null);
     leaving.current = false;
     if (!parsedPageKey || actorId === undefined) return;
+    if (editingLocalDraft) {
+      const store = useEditor2Store;
+      const localDoc = readSemesterDraft();
+      if (localDoc) store.getState().setDoc(localDoc);
+      const unsubscribe = store.subscribe((state, previous) => {
+        if (state.doc !== previous.doc && state.dirty) saveLocalWorkspace();
+      });
+      const onStorage = (event: StorageEvent) => {
+        if (event.key === SEMESTER_DRAFT_KEY && !isSemesterDraftAvailable()) {
+          setPreview(false);
+          store.getState().reset();
+        }
+      };
+      window.addEventListener('storage', onStorage);
+      return () => {
+        unsubscribe();
+        window.removeEventListener('storage', onStorage);
+        store.getState().reset();
+      };
+    }
     void openWorkspace(parsedPageKey, actorId);
     return () => useEditor2Store.getState().reset();
-  }, [actorId, openWorkspace, parsedPageKey]);
+  }, [actorId, editingLocalDraft, openWorkspace, parsedPageKey]);
 
   useEffect(() => {
-    if (!dirty || !parsedPageKey || draftConnection !== 'ready' || pendingNavigation) return;
+    if (editingLocalDraft || !dirty || !parsedPageKey || draftConnection !== 'ready' || pendingNavigation) return;
     const timer = window.setTimeout(() => {
       const current = useEditor2Store.getState();
       if (!leaving.current && current.dirty && current.doc?.pageKey === parsedPageKey) {
@@ -147,7 +192,7 @@ const Editor2Workspace: React.FC = () => {
       }
     }, 3000);
     return () => window.clearTimeout(timer);
-  }, [dirty, doc, draftConnection, parsedPageKey, pendingNavigation]);
+  }, [dirty, doc, draftConnection, editingLocalDraft, parsedPageKey, pendingNavigation]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -181,7 +226,8 @@ const Editor2Workspace: React.FC = () => {
   const activeWorkspace = parsedPageKey !== null
     && actorId !== undefined
     && recoveryKey === draftStorageKey(actorId, parsedPageKey);
-  const activeDoc = activeWorkspace && doc?.pageKey === parsedPageKey && draftConnection !== 'loading' ? doc : null;
+  const activeDoc = (editingLocalDraft ? recoveryKey === null && doc?.replacesHomeContent : activeWorkspace)
+    && doc?.pageKey === parsedPageKey && draftConnection !== 'loading' ? doc : null;
   const reloadDraft = (resolution?: 'server' | 'local') => {
     if (!parsedPageKey || actorId === undefined) return;
     void openWorkspace(parsedPageKey, actorId, resolution);
@@ -251,7 +297,7 @@ const Editor2Workspace: React.FC = () => {
                 />
                 {parsedKey.success && (
                   <div className="e2-studio-header__title-row">
-                    <h1>{title}</h1>
+                    <h1>{editingLocalDraft ? `${title} · ${SEMESTER_DRAFT_TITLE}` : title}</h1>
                     <span className="e2-eyebrow e2-studio-header__kind">
                       {kindLabel}
                       {page?.parcial ? ` · ${page.parcial}` : ''}
@@ -262,6 +308,16 @@ const Editor2Workspace: React.FC = () => {
             </div>
 
             <div className="e2-studio-header__actions">
+              {editingLocalDraft && (
+                <Link className="e2-button e2-button--quiet" to={homeCanvasPath} onClick={guardLink}>
+                  Volver al borrador de Inicio
+                </Link>
+              )}
+              {editingLocalDraft && activeDoc && (
+                <button type="button" className="e2-button e2-button--quiet" onClick={() => downloadSemesterDraft(activeDoc)}>
+                  Descargar borrador
+                </button>
+              )}
               <Link className="e2-button e2-button--quiet" to={EDITOR2_HOME_PATH} onClick={guardLink}>
                 Ver índice
               </Link>
@@ -307,33 +363,39 @@ const Editor2Workspace: React.FC = () => {
                     <>
                       <SaveBar
                         preview={preview}
+                        localDraft={editingLocalDraft}
                         onTogglePreview={togglePreview}
-                        onSave={() => void saveDraftNow()}
-                        onPublish={() => void publishDraftNow()}
-                        onUnpublish={() => void unpublishNow()}
-                        onOpenTemplates={() => { setTemplateSectionId(undefined); setTemplatesOpen(true); }}
+                        onSave={() => { if (editingLocalDraft) saveLocalWorkspace(); else void saveDraftNow(); }}
+                        onPublish={editingLocalDraft ? undefined : () => void publishDraftNow()}
+                        onUnpublish={editingLocalDraft ? undefined : () => void unpublishNow()}
+                        onOpenTemplates={editingLocalDraft ? undefined : () => { setTemplateSectionId(undefined); setTemplatesOpen(true); }}
                         onOpenTheme={() => setThemeOpen(true)}
                         onOpenHistory={() => setHistoryOpen(true)}
                         publicViewPath={parsedPageKey ? `/vista-v2/${encodeURIComponent(parsedPageKey)}` : undefined}
                         publicSitePath={page?.publicPath}
                       />
                       {draftNotice}
-                      <TemplateDrawer initialSectionId={templateSectionId} open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
+                      {!editingLocalDraft && <TemplateDrawer initialSectionId={templateSectionId} open={templatesOpen} onClose={() => setTemplatesOpen(false)} />}
                       <ThemeDrawer open={themeOpen} onClose={() => setThemeOpen(false)} />
                       {parsedPageKey && (
                         <VersionDrawer
                           open={historyOpen}
                           pageKey={parsedPageKey}
                           onClose={() => setHistoryOpen(false)}
+                          onEditLocalDraft={guardLink}
+                          onDeleteLocalDraft={editingLocalDraft ? () => navigate('/editor-paginas-v2/p/home', { replace: true }) : undefined}
+                          editingLocalDraft={editingLocalDraft}
                         />
                       )}
                       <div className="e2-canvas-shell__body">
-                        <Editor2Canvas doc={activeDoc} onSaveSection={(id) => {
+                        <Editor2Canvas doc={activeDoc} onSaveSection={editingLocalDraft ? undefined : (id) => {
                           setTemplateSectionId(id);
                           setTemplatesOpen(true);
                         }} />
                       </div>
                     </>
+                  ) : editingLocalDraft && !isSemesterDraftAvailable() ? (
+                    <p className="e2-version-note" role="status">Este borrador fue eliminado.</p>
                   ) : draftNotice ?? (
                     <div className="e2-canvas-loading" role="status">
                       Preparando el lienzo…
@@ -351,4 +413,12 @@ const Editor2Workspace: React.FC = () => {
   );
 };
 
-export default Editor2Workspace;
+export default function Editor2Workspace() {
+  const { pageKey } = useParams<{ pageKey: string }>();
+  const [params] = useSearchParams();
+  const openLocalDraft = import.meta.env.DEV && params.get('borrador') === SEMESTER_DRAFT_PARAM;
+  const openCanvas = params.get('lienzo') === '1' || params.has('version') || openLocalDraft;
+
+  if (pageKey === 'home' && params.get('editar') === 'fin-de-semestre') return <SemesterHomeTemplateEditor />;
+  return pageKey === 'home' && !openCanvas ? <HomeCodeVersions /> : <CanvasWorkspace />;
+}

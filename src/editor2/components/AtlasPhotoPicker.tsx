@@ -7,7 +7,7 @@ import InspectorDialog from './InspectorDialog';
 
 type PhotoSelection = { topicId: number; subtopicId: number; label: string };
 type Plate = { id: number; photo_url: string; aumento: string | null; tincion: string | null };
-type SelectPhoto = (url: string, label: string) => void;
+type SelectPhoto = (url: string, label: string, subtopic: string) => void;
 
 function plateLabel(plate: Plate) {
   return [`Placa #${plate.id}`, plate.tincion, plate.aumento && `${plate.aumento}x`].filter(Boolean).join(' · ');
@@ -46,7 +46,7 @@ function PhotoResults({ selection, onSelect }: { selection: PhotoSelection; onSe
 
   function choose(event: MouseEvent<HTMLButtonElement>, plate: Plate) {
     event.currentTarget.closest('dialog')?.close();
-    onSelect(plate.photo_url, plateLabel(plate));
+    onSelect(plate.photo_url, plateLabel(plate), label);
   }
 
   if (failed) return (

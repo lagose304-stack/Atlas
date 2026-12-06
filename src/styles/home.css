@@ -20,9 +20,49 @@
   overflow: hidden;
 }
 
+#root > .atlas-home-page > .atlas-home-main--code {
+  --atlas-main-content-inset: 0px;
+  gap: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.home-editorial-blocks {
+  box-sizing: border-box;
+  width: 100%;
+  padding: clamp(14px, 3vw, 40px);
+}
+
+.home-editorial-blocks:not(:has(.cb-shell:not(:empty))) {
+  display: none;
+}
+
+@media (width < 640px) {
+  #root > .atlas-home-page > .atlas-home-main--code {
+    --atlas-main-width: calc(100% + 2 * var(--atlas-page-gutter));
+  }
+
+  .home-editorial-blocks {
+    padding-inline: 0;
+  }
+}
+
 .home-semester-welcome {
   width: 100%;
   contain: layout style;
+}
+
+.home-editor2-full {
+  width: 100%;
+}
+
+.home-editor2-full [data-e2-composition="wide"] .e2-canvas-root > div {
+  row-gap: var(--e2-box-gap);
+}
+
+.home-editor2-full .e2-cta-btn {
+  min-height: 44px;
 }
 
 .home-weekly-publication,

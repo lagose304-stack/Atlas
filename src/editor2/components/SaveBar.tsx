@@ -17,6 +17,7 @@ import { useEditor2Store } from '../store/editor2Store';
 
 export type SaveBarProps = {
   preview: boolean;
+  localDraft?: boolean;
   onTogglePreview: () => void;
   onSave?: () => void;
   onPublish?: () => void;
@@ -30,6 +31,7 @@ export type SaveBarProps = {
 
 const SaveBar: React.FC<SaveBarProps> = ({
   preview,
+  localDraft,
   onTogglePreview,
   onSave,
   onPublish,
@@ -53,7 +55,7 @@ const SaveBar: React.FC<SaveBarProps> = ({
   const redo = useEditor2Store((state) => state.redo);
   const saveBlocked = publishing || saveState === 'saving' || draftConnection !== 'ready';
 
-  let statusText = 'Borrador al día';
+  let statusText = localDraft ? 'Borrador local' : 'Borrador al día';
   if (draftConnection === 'conflict') statusText = 'Conflicto de borrador';
   else if (draftConnection === 'offline') statusText = 'Conexión pendiente';
   else if (saveState === 'saving') statusText = 'Guardando borrador…';
@@ -95,7 +97,7 @@ const SaveBar: React.FC<SaveBarProps> = ({
             />
             <span>{statusText}</span>
             <span className="e2-save-bar__note">
-              {publication ? `En vivo v2 · v${publication.versionNumber}` : 'Sin publicar (v1)'}
+              {localDraft ? 'Guardado en este navegador' : publication ? `En vivo v2 · v${publication.versionNumber}` : 'Sin publicar (v1)'}
             </span>
           </p>
         </div>

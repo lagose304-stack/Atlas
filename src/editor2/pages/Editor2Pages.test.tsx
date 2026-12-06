@@ -6,6 +6,7 @@ import { EDITOR2_RECENTS_KEY, readRecentPageKeys, rememberPage } from '../servic
 import { createEmptyCanvasDoc, createPlacedBlock, createNestedCanvasNode, createLeafPlacedBlock, createTextBlock } from '../domain/defaults';
 import { editor2Api, type Editor2DraftRecord } from '../services/editor2Api';
 import { useEditor2Store } from '../store/editor2Store';
+import { SEMESTER_DRAFT_EDIT_PATH, SEMESTER_DRAFT_KEY } from '../drafts/semesterHomeStorage';
 import Editor2Home from './Editor2Home';
 import Editor2Workspace from './Editor2Workspace';
 
@@ -160,6 +161,82 @@ describe('Editor2Workspace', () => {
     catalogState.subtemas = [];
   });
 
+  it('abre el listado de portadas hechas en código al entrar a Inicio', async () => {
+    vi.mocked(editor2Api.getWorkspace).mockClear();
+    renderEditor2('/editor-paginas-v2/p/home');
+
+    expect(screen.getByRole('heading', { name: 'Versiones de Inicio' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Gracias por este semestre' })).toBeInTheDocument();
+    const preview = screen.getByRole('link', { name: 'Vista previa de Gracias por este semestre' });
+    expect(preview).toHaveAttribute('href', '/?portada=fin-de-semestre');
+    expect(preview).not.toHaveAttribute('target');
+    expect(screen.getByRole('link', { name: 'Editar Gracias por este semestre' })).toHaveAttribute('href', '/editor-paginas-v2/p/home?editar=fin-de-semestre');
+    expect(screen.queryByTestId('canvas')).not.toBeInTheDocument();
+    expect(editor2Api.getWorkspace).not.toHaveBeenCalled();
+  });
+
+  it('abre las cuatro secciones reales de la plantilla desde Editar', () => {
+    renderEditor2('/editor-paginas-v2/p/home');
+    fireEvent.click(screen.getByRole('link', { name: 'Editar Gracias por este semestre' }));
+    expect(screen.getByRole('heading', { name: 'Gracias por este semestre.' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Láminas del semestre.' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Hecho con tiempo, para quien apenas empieza.' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Hasta la próxima práctica.' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Despedida' })).toHaveAttribute('href', '#despedida-del-semestre');
+    expect(screen.getByRole('button', { name: 'Elegir lámina 01 del Atlas' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Elegir lámina 02 del Atlas' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('permite abrir el borrador local desde el historial de Inicio sin guardarlo en Supabase', async () => {
+    renderEditor2('/editor-paginas-v2/p/home?lienzo=1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Historial' }));
+
+    expect(screen.getByText('Borrador local')).toBeInTheDocument();
+    expect(screen.getByText('Cierre de semestre')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Vista previa' })).toHaveAttribute(
+      'href', '/borradores/inicio-fin-de-semestre/',
+    );
+    const edit = screen.getByRole('link', { name: 'Editar' });
+    expect(edit).toHaveAttribute('href', SEMESTER_DRAFT_EDIT_PATH);
+    expect(edit).not.toHaveAttribute('target');
+    fireEvent.click(edit);
+    await screen.findByText('Guardado en este navegador');
+    expect(screen.getByTestId('location')).toHaveTextContent(SEMESTER_DRAFT_EDIT_PATH);
+    expect(screen.getByTestId('canvas').closest('.e2-workspace-grid')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Publicar' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Historial de versiones' })).not.toBeInTheDocument();
+
+    act(() => {
+      const state = useEditor2Store.getState();
+      state.applyDoc({ ...state.doc!, root: { ...state.doc!.root, props: { depth: 0, gap: 'sm' } } });
+    });
+    expect(JSON.parse(localStorage.getItem(SEMESTER_DRAFT_KEY)!).root.props.gap).toBe('sm');
+
+    fireEvent.click(screen.getByRole('link', { name: 'Volver al borrador de Inicio' }));
+    await screen.findByRole('button', { name: 'Publicar' });
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/editor-paginas-v2\/p\/home\?lienzo=1$/);
+    expect(editor2Api.saveDraft).not.toHaveBeenCalled();
+    expect(editor2Api.createVersion).not.toHaveBeenCalled();
+  });
+
+  it('solo elimina el borrador local si se confirma y lo mantiene oculto al reabrir el historial', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    try {
+      renderEditor2('/editor-paginas-v2/p/home?lienzo=1');
+      fireEvent.click(await screen.findByRole('button', { name: 'Historial' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+      expect(screen.getByText('Borrador local')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Cerrar historial' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Historial' }));
+      expect(screen.queryByText('Borrador local')).not.toBeInTheDocument();
+      expect(editor2Api.deleteVersion).not.toHaveBeenCalled();
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
   it('abre una página por clave, muestra el breadcrumb y la recuerda', async () => {
     renderEditor2('/editor-paginas-v2/p/temario');
 
@@ -170,7 +247,7 @@ describe('Editor2Workspace', () => {
   });
 
   it('abre el lienzo editable con su barra de guardado', async () => {
-    renderEditor2('/editor-paginas-v2/p/home');
+    renderEditor2('/editor-paginas-v2/p/home?lienzo=1');
 
     expect(await screen.findByTestId('canvas')).toHaveTextContent('Lienzo de home');
     expect(screen.getByRole('button', { name: 'Deshacer' })).toBeDisabled();
@@ -178,7 +255,7 @@ describe('Editor2Workspace', () => {
   });
 
   it('regresa directamente cuando no hay cambios pendientes', async () => {
-    renderEditor2('/editor-paginas-v2/p/home');
+    renderEditor2('/editor-paginas-v2/p/home?lienzo=1');
     await screen.findByTestId('canvas');
     fireEvent.click(screen.getByRole('button', { name: 'Regresar' }));
     expect(goBack).toHaveBeenCalledOnce();
@@ -186,7 +263,7 @@ describe('Editor2Workspace', () => {
   });
 
   it('permite cancelar la salida y solo regresa tras guardar correctamente', async () => {
-    renderEditor2('/editor-paginas-v2/p/home');
+    renderEditor2('/editor-paginas-v2/p/home?lienzo=1');
     await screen.findByTestId('canvas');
     act(() => useEditor2Store.getState().insertBlock(createPlacedBlock(createNestedCanvasNode())));
     const current = useEditor2Store.getState().doc!;
@@ -211,7 +288,7 @@ describe('Editor2Workspace', () => {
   });
 
   it('descarta la copia pendiente de esta página al salir sin guardar', async () => {
-    renderEditor2('/editor-paginas-v2/p/home');
+    renderEditor2('/editor-paginas-v2/p/home?lienzo=1');
     await screen.findByTestId('canvas');
     act(() => useEditor2Store.getState().insertBlock(createPlacedBlock(createNestedCanvasNode())));
     const key = 'atlas:editor2:pending:1:home';
@@ -224,7 +301,7 @@ describe('Editor2Workspace', () => {
   });
 
   it('alterna entre edición y vista previa con el mismo documento', async () => {
-    renderEditor2('/editor-paginas-v2/p/home');
+    renderEditor2('/editor-paginas-v2/p/home?lienzo=1');
 
     expect(screen.queryByRole('button', { name: 'Volver a editar' })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: /Vista previa/ }));
@@ -256,7 +333,7 @@ describe('Editor2Workspace', () => {
   });
 
   it('recupera el borrador de la pestaña al volver a abrir la página', async () => {
-    const first = renderEditor2('/editor-paginas-v2/p/home');
+    const first = renderEditor2('/editor-paginas-v2/p/home?lienzo=1');
     await screen.findByTestId('canvas');
 
     const current = useEditor2Store.getState().doc!;
@@ -283,7 +360,7 @@ describe('Editor2Workspace', () => {
     });
     expect(useEditor2Store.getState().doc).toBeNull();
 
-    renderEditor2('/editor-paginas-v2/p/home');
+    renderEditor2('/editor-paginas-v2/p/home?lienzo=1');
 
     expect(await screen.findByTestId('canvas')).toHaveTextContent('Lienzo de home');
     expect(useEditor2Store.getState().doc?.pageKey).toBe('home');
@@ -294,7 +371,7 @@ describe('Editor2Workspace', () => {
   it('ignora la respuesta de Inicio si el guardado termina en Temario', async () => {
     let finishSave!: (record: Editor2DraftRecord) => void;
     vi.mocked(editor2Api.saveDraft).mockReturnValueOnce(new Promise((resolve) => { finishSave = resolve; }));
-    renderEditor2('/editor-paginas-v2/p/home', true);
+    renderEditor2('/editor-paginas-v2/p/home?lienzo=1', true);
     await screen.findByTestId('canvas');
     const doc = useEditor2Store.getState().doc!;
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
@@ -311,7 +388,7 @@ describe('Editor2Workspace', () => {
   });
 
   it('conserva la copia local si cambia el borrador remoto y exige resolver el conflicto', async () => {
-    const first = renderEditor2('/editor-paginas-v2/p/home');
+    const first = renderEditor2('/editor-paginas-v2/p/home?lienzo=1');
     await screen.findByTestId('canvas');
     act(() => {
       useEditor2Store.getState().insertBlock(createPlacedBlock(createNestedCanvasNode()));
@@ -327,7 +404,7 @@ describe('Editor2Workspace', () => {
     };
     vi.mocked(editor2Api.getWorkspace).mockResolvedValueOnce(workspace).mockResolvedValueOnce(workspace);
     vi.mocked(editor2Api.saveDraft).mockRejectedValueOnce({ code: 'conflict' });
-    renderEditor2('/editor-paginas-v2/p/home');
+    renderEditor2('/editor-paginas-v2/p/home?lienzo=1');
 
     expect(await screen.findByRole('alert')).toHaveTextContent('El borrador del servidor cambió');
     expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
@@ -375,7 +452,7 @@ describe('Editor2Workspace', () => {
   });
 
   it('envía Ctrl+K al buscador del índice', async () => {
-    renderEditor2('/editor-paginas-v2/p/home');
+    renderEditor2('/editor-paginas-v2/p/home?lienzo=1');
 
     fireEvent.keyDown(window, { key: 'k', metaKey: true });
 

@@ -1,0 +1,22 @@
+.e2-home-version__actions,
+.e2-semester-template__sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.e2-home-version__actions .e2-button,
+.e2-semester-template__toolbar .e2-button { min-height: 44px; }
+
+.e2-semester-template__toolbar {
+  width: 100%;
+  border-radius: 16px 16px 0 0;
+}
+
+.e2-semester-template .semester-home section { scroll-margin-top: 84px; }
+
+.e2-semester-template__plate-control { margin-top: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .e2-semester-template__toolbar .e2-button { transition: none; }
+}

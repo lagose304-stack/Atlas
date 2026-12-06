@@ -67,6 +67,7 @@ export type Editor2PuckRootProps = {
   gap: Gap;
   minRows?: number;
   pageTheme?: PageTheme;
+  replacesHomeContent?: true;
 };
 
 export type PuckHeadingData = {
@@ -1451,6 +1452,7 @@ export function toPuckData(doc: CanvasDoc): Editor2PuckData {
         gap: validDoc.root.props.gap,
         ...(validDoc.root.props.minRows !== undefined ? { minRows: validDoc.root.props.minRows } : {}),
         ...(validDoc.pageTheme ? { pageTheme: validDoc.pageTheme } : {}),
+        ...(validDoc.replacesHomeContent ? { replacesHomeContent: true } : {}),
       },
     },
     content: validDoc.root.slots.children.map((item) => puckFromPlaced(item as AnyPlacedLike)),
@@ -1472,6 +1474,7 @@ export function fromPuckData(data: Editor2PuckData): CanvasDoc {
     schemaVersion: 2,
     pageKey: rootProps.pageKey,
     ...(cleanTheme ? { pageTheme: cleanTheme } : {}),
+    ...(rootProps.replacesHomeContent === true ? { replacesHomeContent: true } : {}),
     root: {
       id: rootProps.rootId,
       type: 'canvas',

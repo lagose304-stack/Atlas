@@ -22,6 +22,8 @@ import Footer from '../components/Footer';
 import BackButton from '../components/BackButton';
 import ImageViewerModal from '../components/ImageViewerModal';
 import AtlasLoadingScreen from '../components/AtlasLoadingScreen';
+import { Editor2PublicContent, useResolvedEditor2Publication } from '../editor2/public/Editor2PublicSlot';
+import { useEditor2PreviewDoc } from '../editor2/public/previewDoc';
 import InteractiveMapViewerModal, {
   type InteractiveMapViewerSection,
 } from '../components/InteractiveMapViewerModal';
@@ -416,6 +418,12 @@ const selectObjectiveSamples = (rows: ObjectiveSampleRow[]): Record<number, Obje
 };
 
 const MicroscopyTopicExperience: React.FC<MicroscopyTopicExperienceProps> = ({ temaId }) => {
+  const pageKey = `tema-${temaId}`;
+  const previewDoc = useEditor2PreviewDoc(pageKey);
+  const isPreview = Boolean(previewDoc);
+  const publication = useResolvedEditor2Publication(pageKey, isPreview);
+  const publicationResolved = publication !== undefined;
+  const hasPublication = Boolean(publication);
   const [tema, setTema] = useState<Tema | null>(null);
   const [subtemas, setSubtemas] = useState<Subtema[]>([]);
   const [placas, setPlacas] = useState<Placa[]>([]);
@@ -440,6 +448,7 @@ const MicroscopyTopicExperience: React.FC<MicroscopyTopicExperienceProps> = ({ t
   const [quizIndex, setQuizIndex] = useState(0);
   const [quizSelected, setQuizSelected] = useState<string | null>(null);
   const { user, isAuthenticated } = useAuth();
+  const canBypass = canBypassMaintenance(user, isAuthenticated);
   const [quizScore, setQuizScore] = useState(0);
   const [quizFinished, setQuizFinished] = useState(false);
   const handleGoBack = useSmartBackNavigation('/temario');
@@ -484,14 +493,15 @@ const MicroscopyTopicExperience: React.FC<MicroscopyTopicExperienceProps> = ({ t
   }, [objectiveSamples, selectedObjectiveSample]);
 
   useEffect(() => {
+    if (isPreview || !publicationResolved) return;
     let isMounted = true;
 
     const fetchExperience = async () => {
       setLoading(true);
       setLoadError(null);
 
-      const canBypass = canBypassMaintenance(user, isAuthenticated);
       const maintenanceStatus = await fetchSiteMaintenanceStatus();
+      if (!isMounted) return;
 
       if (!canBypass) {
         if (maintenanceStatus.enabled) {
@@ -508,30 +518,32 @@ const MicroscopyTopicExperience: React.FC<MicroscopyTopicExperienceProps> = ({ t
 
       void logTemaView(temaId);
 
-      const [temaResult, subtemasResult, placasResult, mapsResult, objectiveSamplesResult] = await Promise.all([
+      const [temaResult, originalResults] = await Promise.all([
         supabase.from('temas').select('id, nombre, logo_url, parcial').eq('id', temaId).single(),
-        supabase
-          .from('subtemas')
-          .select('id, nombre, tema_id, logo_url, sort_order')
-          .eq('tema_id', temaId)
-          .order('sort_order', { ascending: true }),
-        supabase
-          .from('placas')
-          .select('id, photo_url, tema_id, subtema_id, sort_order, aumento, senalados, senalados_meta, comentario, tincion')
-          .eq('tema_id', temaId)
-          .eq('is_published', true)
-          .order('sort_order', { ascending: true }),
-        supabase
-          .from('interactive_maps')
-          .select('id, tema_id, subtema_id, placa_id, map_number, sections')
-          .eq('tema_id', temaId)
-          .order('map_number', { ascending: true }),
-        supabase
-          .from('placas')
-          .select('id, photo_url, tema_id, subtema_id, aumento, comentario, tincion, temas(nombre), subtemas(nombre)')
-          .eq('is_published', true)
-          .not('aumento', 'is', null)
-          .order('id', { ascending: true }),
+        hasPublication ? null : Promise.all([
+          supabase
+            .from('subtemas')
+            .select('id, nombre, tema_id, logo_url, sort_order')
+            .eq('tema_id', temaId)
+            .order('sort_order', { ascending: true }),
+          supabase
+            .from('placas')
+            .select('id, photo_url, tema_id, subtema_id, sort_order, aumento, senalados, senalados_meta, comentario, tincion')
+            .eq('tema_id', temaId)
+            .eq('is_published', true)
+            .order('sort_order', { ascending: true }),
+          supabase
+            .from('interactive_maps')
+            .select('id, tema_id, subtema_id, placa_id, map_number, sections')
+            .eq('tema_id', temaId)
+            .order('map_number', { ascending: true }),
+          supabase
+            .from('placas')
+            .select('id, photo_url, tema_id, subtema_id, aumento, comentario, tincion, temas(nombre), subtemas(nombre)')
+            .eq('is_published', true)
+            .not('aumento', 'is', null)
+            .order('id', { ascending: true }),
+        ]),
       ]);
 
       if (!isMounted) return;
@@ -542,23 +554,24 @@ const MicroscopyTopicExperience: React.FC<MicroscopyTopicExperienceProps> = ({ t
         return;
       }
 
-      const firstError = temaResult.error || subtemasResult.error || placasResult.error || mapsResult.error;
+      const firstError = temaResult.error || originalResults?.slice(0, 3).find(result => result.error)?.error;
       if (firstError || !temaResult.data) {
-        console.error('Error loading microscopy experience:', {
-          tema: temaResult.error,
-          subtemas: subtemasResult.error,
-          placas: placasResult.error,
-          maps: mapsResult.error,
-        });
+        console.error('Error loading microscopy experience:', firstError);
         setLoadError('No fue posible preparar el laboratorio interactivo en este momento.');
         setLoading(false);
         return;
       }
 
+      setTema(temaResult.data as Tema);
+      if (!originalResults) {
+        setLoading(false);
+        return;
+      }
+
+      const [subtemasResult, placasResult, mapsResult, objectiveSamplesResult] = originalResults;
       const nextSubtemas = (subtemasResult.data ?? []) as Subtema[];
       const nextPlacas = (placasResult.data ?? []) as Placa[];
       const publishedPlacaIds = new Set(nextPlacas.map((placa) => placa.id));
-      setTema(temaResult.data as Tema);
       setSubtemas(nextSubtemas);
       setPlacas(nextPlacas);
       setMaps(((mapsResult.data ?? []) as InteractiveMap[]).filter((map) => publishedPlacaIds.has(map.placa_id)));
@@ -578,7 +591,7 @@ const MicroscopyTopicExperience: React.FC<MicroscopyTopicExperienceProps> = ({ t
     return () => {
       isMounted = false;
     };
-  }, [temaId, loadAttempt]);
+  }, [temaId, loadAttempt, publicationResolved, hasPublication, isPreview, canBypass]);
 
   const mapsBySubtema = useMemo(() => {
     const grouped = new Map<number, InteractiveMap[]>();
@@ -715,7 +728,25 @@ const MicroscopyTopicExperience: React.FC<MicroscopyTopicExperienceProps> = ({ t
     setQuizFinished(false);
   };
 
-  if (loading) {
+  const editorDoc = previewDoc ?? (loading || loadError || !tema ? undefined : publication?.doc);
+  if (editorDoc) {
+    return (
+      <div className="microscopy-page atlas-temario-typography">
+        <Header />
+        <main className="microscopy-shell public-editor-main">
+          <BackButton onClick={handleGoBack} label="Volver al temario" />
+          <Editor2PublicContent
+            doc={editorDoc}
+            versionNumber={isPreview ? undefined : publication?.versionNumber}
+            ariaLabel="Contenido de Introducción a la microscopía"
+          />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (loading || !publicationResolved) {
     return (
       <div className="microscopy-page atlas-temario-typography">
         <AtlasLoadingScreen fullScreen label="Cargando tema…" />

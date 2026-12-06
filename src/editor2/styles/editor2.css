@@ -4649,6 +4649,47 @@
   gap: 6px;
   flex: none;
 }
+.e2-version-item--local {
+  flex-direction: column;
+  align-items: stretch;
+}
+.e2-version-item--local .e2-version-item__actions {
+  flex-wrap: wrap;
+}
+
+.e2-home-versions {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.e2-home-version {
+  padding: 16px;
+}
+
+.e2-home-version .e2-version-item__top {
+  flex-wrap: wrap;
+}
+
+.e2-home-version h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.e2-home-version > .e2-button {
+  flex: none;
+  min-height: 44px;
+}
+
+@media (width < 520px) {
+  .e2-home-version {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
 .e2-public-main {
   padding-top: 16px;
 }
