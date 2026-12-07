@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MousePointerClick } from 'lucide-react';
 import { Stage, Layer, Image as KonvaImage, Line, Path, Text, Rect } from 'react-konva';
 import Konva from 'konva';
@@ -1321,7 +1322,8 @@ const InteractiveMapViewerModal: React.FC<InteractiveMapViewerModalProps> = ({
   const hasHighlightedSelection = activeSectionIndex !== null;
   const isResetDisabled = zoomScale <= MIN_ZOOM + 0.001 && Math.abs(panOffset.x) < 0.5 && Math.abs(panOffset.y) < 0.5;
 
-  return (
+  // La página en #root se suspende mientras el visor está abierto.
+  return createPortal(
     <>
       <style>
         {`@keyframes mapCtaGlow {
@@ -1766,7 +1768,8 @@ const InteractiveMapViewerModal: React.FC<InteractiveMapViewerModalProps> = ({
           )}
         </div>
       </div>
-    </>
+    </>,
+    document.body,
   );
 };
 
